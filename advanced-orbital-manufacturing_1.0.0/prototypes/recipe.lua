@@ -64,8 +64,6 @@ data:extend({
       {type = "item", name = "silicon-carbide",     amount = 125},
       {type = "item", name = "superconductor",      amount = 50},
       {type = "item", name = "braided-carbon-tube", amount = 15}
-      -- Optional cryo fluid:
-      -- {type = "fluid", name = "liquid-helium",    amount = 200}
     },
     results = {
       {type = "item", name = "rf-accelerator-cryomodule", amount = 1}
