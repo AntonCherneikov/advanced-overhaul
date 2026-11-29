@@ -142,7 +142,7 @@ data:extend({
     {
         type = "technology",
         name = "toroidal-plasma-containment",
-        icon = "__advanced_industrial_storage_tank__/graphics/icons/toroidal-storage-tank.png",
+        icon = "__advanced-industrial-storage-tank__/graphics/icons/toroidal-storage-tank.png",
         icon_size = 64,
         prerequisites = {"plasma-generation"}, 
         unit = {
