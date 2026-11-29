@@ -1,4 +1,7 @@
 data:extend({
+  -- =========================================================================
+  -- 1. ORBITAL MANUFACTURING
+  -- =========================================================================
   {
     type = "technology",
     name = "orbital-manufacturing",
@@ -13,8 +16,8 @@ data:extend({
     prerequisites = {
       "he3-d-fusion-fuel",
       "iridium-composite-armor",
-	  "pentapod-egg-stabilization",
-	  "ablative-armor"
+      "pentapod-egg-stabilization",
+      "ablative-armor"
     },
     unit = {
       count = 2000,
@@ -33,6 +36,10 @@ data:extend({
       time = 60
     }
   },
+
+  -- =========================================================================
+  -- 2. FIELD PROJECTOR
+  -- =========================================================================
   {
     type = "technology",
     name = "field-projector",
@@ -49,6 +56,41 @@ data:extend({
     },
     unit = {
       count = 4000,
+      ingredients = {
+        {"automation-science-pack", 1},
+        {"logistic-science-pack", 1},
+        {"chemical-science-pack", 1},
+        {"production-science-pack", 1},
+        {"utility-science-pack", 1},
+        {"space-science-pack", 1},
+        {"metallurgic-science-pack", 1},
+        {"electromagnetic-science-pack", 1},
+        {"cryogenic-science-pack", 1}
+      },
+      time = 60
+    }
+  },
+
+  -- =========================================================================
+  -- 3. PULSE-DISCHARGE ACCUMULATOR
+  -- =========================================================================
+  {
+    type = "technology",
+    name = "pulse-discharge-accumulator",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/pulse-discharge-accumulator.png",
+    icon_size = 256,
+    effects = {
+      {
+        type = "unlock-recipe",
+        recipe = "pulse-discharge-accumulator"
+      }
+    },
+    prerequisites = {
+      "field-projector",
+      "magnetic-energy-storage"
+    },
+    unit = {
+      count = 3000,
       ingredients = {
         {"automation-science-pack", 1},
         {"logistic-science-pack", 1},

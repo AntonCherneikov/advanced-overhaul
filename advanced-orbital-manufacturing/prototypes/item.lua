@@ -1,12 +1,15 @@
 local item_sounds = require("__base__.prototypes.item_sounds")
 
 data:extend({
+  -- =========================================================================
+  -- 1. ORBITAL MANUFACTURER
+  -- =========================================================================
   {
     type = "item",
     name = "orbital-manufacturer",
     icon = "__advanced-orbital-manufacturing__/graphics/icons/orbital-manufacturer.png",
     icon_size = 64,
-	subgroup = "space-platform",
+    subgroup = "space-platform",
     order = "h[orbital-manufacturer]",
     inventory_move_sound = item_sounds.mechanical_inventory_move,
     pick_sound = item_sounds.mechanical_inventory_pickup,
@@ -14,12 +17,11 @@ data:extend({
     place_result = "orbital-manufacturer",
     stack_size = 10,
     weight = 100 * kg
-  }
-})
+  },
 
-local item_sounds = require("__base__.prototypes.item_sounds")
-
-data:extend({
+  -- =========================================================================
+  -- 2. PARTICLE ACCELERATOR & ORBITAL MODULES
+  -- =========================================================================
   {
     type = "item",
     name = "particle-accelerator",
@@ -33,12 +35,7 @@ data:extend({
     place_result = "particle-accelerator",
     stack_size = 1,
     weight = 100000 * kg
-  }
-})
-
-local item_sounds = require("__base__.prototypes.item_sounds")
-
-data:extend({
+  },
   {
     type = "item",
     name = "toroidal-coil-section",
@@ -90,12 +87,11 @@ data:extend({
     drop_sound = item_sounds.mechanical_inventory_move,
     stack_size = 1,
     weight = 1000 * kg
-  }
-})
+  },
 
-local item_sounds = require("__base__.prototypes.item_sounds")
-
-data:extend({
+  -- =========================================================================
+  -- 3. FIELD PROJECTOR
+  -- =========================================================================
   {
     type = "item",
     name = "field-projector",
@@ -109,5 +105,23 @@ data:extend({
     place_result = "field-projector",
     stack_size = 5,
     weight = 200 * kg -- 5 per rocket launch
+  },
+
+  -- =========================================================================
+  -- 4. PULSE-DISCHARGE ACCUMULATOR
+  -- =========================================================================
+  {
+    type = "item",
+    name = "pulse-discharge-accumulator",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/pulse-discharge-accumulator.png",
+    icon_size = 256,
+    subgroup = "energy",
+    order = "e[accumulator]-c[pulse-discharge-accumulator]",
+    inventory_move_sound = item_sounds.electric_large_inventory_move,
+    pick_sound = item_sounds.electric_large_inventory_pickup,
+    drop_sound = item_sounds.electric_large_inventory_move,
+    place_result = "pulse-discharge-accumulator",
+    stack_size = 20,
+    weight = 100 * kg -- 10 per rocket launch
   }
 })

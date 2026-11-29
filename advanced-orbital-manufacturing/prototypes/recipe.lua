@@ -7,29 +7,40 @@ local low_gravity_condition = {
 }
 
 data:extend({
+  -- =========================================================================
+  -- 1. RECIPE CATEGORIES
+  -- =========================================================================
   {
     type = "recipe-category",
     name = "particle-acceleration"
   },
 
+  -- =========================================================================
+  -- 2. ORBITAL MANUFACTURER
+  -- =========================================================================
   {
     type = "recipe",
     name = "orbital-manufacturer",
+    categories = {"crafting"},
     enabled = false,
     energy_required = 20,
     ingredients = {
-      {type = "item", name = "assembling-machine-3", amount = 2},
-      {type = "item", name = "quantum-processor", amount = 20},
-      {type = "item", name = "fulgoran-ai-core", amount = 20},
+      {type = "item", name = "assembling-machine-3",  amount = 2},
+      {type = "item", name = "quantum-processor",     amount = 20},
+      {type = "item", name = "fulgoran-ai-core",      amount = 20},
       {type = "item", name = "low-density-structure", amount = 50},
-      {type = "item", name = "iridium-clad-plating", amount = 40}
+      {type = "item", name = "iridium-clad-plating",  amount = 40}
     },
     results = {
       {type = "item", name = "orbital-manufacturer", amount = 1}
-    }
+    },
+    main_product = "orbital-manufacturer"
   },
 
-  -- 1. D-Shaped Toroidal Field Coil (need 18)
+  -- =========================================================================
+  -- 3. PARTICLE ACCELERATOR & ORBITAL MODULES
+  -- =========================================================================
+  -- D-Shaped Toroidal Field Coil (need 18)
   {
     type = "recipe",
     name = "toroidal-coil-section",
@@ -52,7 +63,7 @@ data:extend({
     auto_recycle = false
   },
 
-  -- 2. Superconducting RF Cryomodule (need 8)
+  -- Superconducting RF Cryomodule (need 8)
   {
     type = "recipe",
     name = "rf-accelerator-cryomodule",
@@ -74,7 +85,7 @@ data:extend({
     auto_recycle = false
   },
 
-  -- 3. Relativistic Beam-Target & Detector Core (need 2)
+  -- Relativistic Beam-Target & Detector Core (need 2)
   {
     type = "recipe",
     name = "collider-detector-core",
@@ -96,7 +107,7 @@ data:extend({
     auto_recycle = false
   },
 
-  -- 4a. Radiation Baffle Segment - Refined Concrete (need 12)
+  -- Radiation Baffle Segment (need 12)
   {
     type = "recipe",
     name = "collider-shielding-segment",
@@ -113,7 +124,7 @@ data:extend({
       {type = "item", name = "collider-shielding-segment", amount = 1}
     },
     main_product = "collider-shielding-segment",
-    order = "d[coronal]-b[particle-collider]-d[shielding]",
+    order = "d[coronal]-b[particle-accelerator]-d[shielding]",
     allow_productivity = false,
     auto_recycle = false
   },
@@ -141,15 +152,18 @@ data:extend({
     auto_recycle = false
   },
 
-  -- Field Projector
+  -- =========================================================================
+  -- 4. FIELD PROJECTOR
+  -- =========================================================================
   {
     type = "recipe",
     name = "field-projector",
     categories = {"crafting"},
     enabled = false,
     energy_required = 30,
+    surface_conditions = low_gravity_condition,
     ingredients = {
-      {type = "item", name = "unbihexium-clad-plate",           amount = 100},
+      {type = "item", name = "unbihexium-clad-plate",      amount = 100},
       {type = "item", name = "toroidal-coil-section",      amount = 4},
       {type = "item", name = "rf-accelerator-cryomodule",  amount = 2},
       {type = "item", name = "collider-detector-core",     amount = 1},
@@ -160,7 +174,33 @@ data:extend({
     },
     main_product = "field-projector",
     order = "j[field-projector]",
-    allow_productivity = false,
+    allow_productivity = true,
+    auto_recycle = false
+  },
+
+  -- =========================================================================
+  -- 5. PULSE-DISCHARGE ACCUMULATOR
+  -- =========================================================================
+  {
+    type = "recipe",
+    name = "pulse-discharge-accumulator",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 20,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "superconducting-accumulator", amount = 2},
+      {type = "item", name = "magnetic-field-coil",         amount = 24},
+      {type = "item", name = "supercapacitor",              amount = 32},
+      {type = "item", name = "unbihexium-clad-plate",       amount = 12},
+      {type = "item", name = "fulgoran-ai-core",            amount = 4}
+    },
+    results = {
+      {type = "item", name = "pulse-discharge-accumulator", amount = 1}
+    },
+    main_product = "pulse-discharge-accumulator",
+    order = "e[accumulator]-c[pulse-discharge-accumulator]",
+    allow_productivity = true,
     auto_recycle = false
   }
 })
