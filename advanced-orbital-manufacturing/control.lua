@@ -14,9 +14,9 @@ local CONFIG = {
   reboot_cooldown = 180,        -- 3 seconds (180 ticks) downtime
   deflect_push = 3.5,           -- Extra tiles shoved outside the perimeter rim
   ablation_damage = 1200,       -- True damage per hit (instantly pops small/medium, melts big/huge)
-  base_impact_energy = 1e6,     -- 1 MJ base drain per deflection tick
+  base_impact_energy = 20e6,     -- 20 MJ base drain per deflection tick
   show_idle_dome = true,        -- Set false to hide the idle dome completely
-  idle_brightness = 0.16,       -- Faint idle dome visibility
+  idle_brightness = 0.08,       -- Faint idle dome visibility
   arc_brightness = 0.80,        -- Bright reactive pie-slice flare on impact
   impact_brightness = 0.95      -- Bright localized impact spark
 }
@@ -50,7 +50,6 @@ local function get_asteroid_multiplier(name)
   return mult
 end
 
--- Smoothly tint from cyan (full) -> amber (mid) -> crimson (low)
 local function get_shield_tint(ratio, brightness)
   ratio = math.max(0, math.min(1, ratio))
   brightness = brightness or 0.85
@@ -90,7 +89,7 @@ end
 local function ensure_visuals(entry, ratio)
   if not CONFIG.show_idle_dome then return end
 
-  local tint_step = math.floor(ratio * 20) -- 5% quantization prevents per-tick C++ writes
+  local tint_step = math.floor(ratio * 20)
 
   if not (entry.dome and entry.dome.valid) then
     entry.dome = rendering.draw_sprite({
@@ -205,7 +204,6 @@ local function rebuild_storage()
   storage.projectors = storage.projectors or {}
   init_buckets()
 
-  -- Migrate any existing entries so cached fields and buckets are populated
   for id, entry in pairs(storage.projectors) do
     local entity = entry.entity
     if entity and entity.valid then
@@ -269,7 +267,6 @@ local function process_projector(entry, tick)
   local buffer = entry.buffer
   local ratio = (buffer > 0) and (energy / buffer) or 0
 
-  -- Handle collapsed / rebooting state
   if not entry.active then
     if tick >= entry.reboot_tick and energy >= CONFIG.reboot_energy then
       entry.active = true
@@ -282,7 +279,6 @@ local function process_projector(entry, tick)
     return
   end
 
-  -- Brownout check
   if energy < CONFIG.min_active_energy then
     collapse_shield(entry, tick)
     return
@@ -307,7 +303,6 @@ local function process_projector(entry, tick)
     return
   end
 
-  -- Active asteroid contact: stay at full scan rate
   entry.next_scan_tick = 0
 
   local impact_tint = get_shield_tint(ratio, CONFIG.impact_brightness)
@@ -333,24 +328,20 @@ local function process_projector(entry, tick)
       local mult = get_asteroid_multiplier(asteroid.name)
       local cost = CONFIG.base_impact_energy * mult
 
-      -- Drain capacitor
       energy = math.max(0, energy - cost)
       entity.energy = energy
 
-      -- Draw impact flash snapped to the outer shield rim
       local impact_pos = {
         center.x + nx * impact_dist,
         center.y + ny * impact_dist
       }
       spawn_impact_flash(surface, impact_pos, mult, impact_tint)
 
-      -- Throttled reactive arc sector
       if tick - entry.last_arc_tick >= CONFIG.arc_cooldown then
         spawn_active_arc(entry, nx, ny, arc_tint)
         entry.last_arc_tick = tick
       end
 
-      -- Throttled impact sound
       if tick - entry.last_sound_tick >= CONFIG.sound_cooldown then
         surface.play_sound({
           path = "field-projector-impact-sound",
@@ -360,14 +351,12 @@ local function process_projector(entry, tick)
         entry.last_sound_tick = tick
       end
 
-      -- Hard perimeter repulsion: snap & shove cleanly outside the dome edge
       local target_dist = CONFIG.radius + (CONFIG.deflect_push / math.sqrt(mult))
       asteroid.teleport({
         center.x + nx * target_dist,
         center.y + ny * target_dist
       })
 
-      -- Resistance-bypassing ablation (works on all vanilla + modded asteroids)
       if asteroid.valid and CONFIG.ablation_damage > 0 then
         local remaining = asteroid.health - CONFIG.ablation_damage
         if remaining <= 0 then
@@ -385,7 +374,6 @@ local function process_projector(entry, tick)
   end
 end
 
--- Bucketed per-tick dispatcher: only touches 1/update_interval of projectors each tick
 script.on_event(defines.events.on_tick, function(event)
   if not storage.buckets then return end
 
@@ -404,7 +392,6 @@ script.on_event(defines.events.on_tick, function(event)
   end
 end)
 
--- Initialization & migration
 script.on_init(function()
   storage.projectors = {}
   rebuild_storage()
@@ -414,7 +401,6 @@ script.on_configuration_changed(function()
   rebuild_storage()
 end)
 
--- Entity placement events (planetary + Space Age platforms)
 local build_events = {
   defines.events.on_built_entity,
   defines.events.on_robot_built_entity,
@@ -431,7 +417,6 @@ for _, ev in pairs(build_events) do
   end)
 end
 
--- Entity removal events
 local remove_events = {
   defines.events.on_player_mined_entity,
   defines.events.on_robot_mined_entity,

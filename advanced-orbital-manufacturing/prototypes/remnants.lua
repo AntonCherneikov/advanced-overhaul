@@ -123,23 +123,23 @@ data:extend({
         {
           filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-remnants.png",
           priority = "extra-high",
-          width = 1024,
-          height = 1024,
+          width = 512,
+          height = 512,
           frame_count = 1,
           line_length = 1,
-          scale = 0.145,
-          shift = util.by_pixel(0, -6)
+          scale = 0.3125,
+          shift = util.by_pixel(0, -12)
         },
         {
           filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-shadow.png",
           priority = "extra-high",
-          width = 1245,
-          height = 955,
+          width = 512,
+          height = 512,
           frame_count = 1,
           line_length = 1,
-          scale = 0.145,
+          scale = 0.3,
           draw_as_shadow = true,
-          shift = util.by_pixel(16, 0)
+          shift = util.by_pixel(36, 12)
         }
       }
     }

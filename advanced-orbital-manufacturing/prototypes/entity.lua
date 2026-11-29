@@ -309,7 +309,7 @@ data:extend({
         blend_mode = "additive-soft",
         tint = {r = 0.35, g = 0.92, b = 1.0, a = 0.75}
       },
-      distance = 32, -- Match CONFIG.radius in control.lua
+      distance = 32 * 1.08,
       draw_in_cursor = true,
       draw_on_selection = true
     },
@@ -395,27 +395,39 @@ data:extend({
           {
             filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator.png",
             priority = "extra-high",
-            width = 1024,
-            height = 1024,
-            scale = 0.125,
-            shift = util.by_pixel(0, -6)
+            width = 512,
+            height = 512,
+            scale = 0.3125,
+            shift = util.by_pixel(0, -12)
           },
           {
             filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-shadow.png",
             priority = "extra-high",
-            width = 1245,
-            height = 955,
-            scale = 0.125,
+            width = 512,
+            height = 512,
+            scale = 0.3,
             draw_as_shadow = true,
-            shift = util.by_pixel(16, 0)
+            shift = util.by_pixel(36, 12)
           }
         }
       }
-      -- Charge/discharge sprite sheets:
-      --[[
-      ,charge_animation = { ... },
-      discharge_animation = { ... }
-      ]]
+      -- charge_animation = {
+        -- layers = {
+          -- {
+            -- filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-charge.png",
+            -- priority = "extra-high",
+            -- width = 512,
+            -- height = 512,
+            -- frame_count = 24,
+            -- line_length = 6,
+            -- scale = 0.29,
+            -- animation_speed = 0.5,
+            -- draw_as_glow = true,
+            -- -- blend_mode = "additive",
+            -- shift = util.by_pixel(0, -14)
+          -- }
+        -- }
+      -- }
     },
 
     circuit_connector = circuit_connector_definitions["accumulator"],

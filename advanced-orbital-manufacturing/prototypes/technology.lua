@@ -65,7 +65,8 @@ data:extend({
         {"space-science-pack", 1},
         {"metallurgic-science-pack", 1},
         {"electromagnetic-science-pack", 1},
-        {"cryogenic-science-pack", 1}
+        {"cryogenic-science-pack", 1},
+		{"promethium-science-pack", 1}
       },
       time = 60
     }
@@ -100,7 +101,8 @@ data:extend({
         {"space-science-pack", 1},
         {"metallurgic-science-pack", 1},
         {"electromagnetic-science-pack", 1},
-        {"cryogenic-science-pack", 1}
+        {"cryogenic-science-pack", 1},
+		{"promethium-science-pack", 1}
       },
       time = 60
     }
