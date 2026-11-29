@@ -1,0 +1,14 @@
+{
+  "name": "advanced-orbital-manufacturing",
+  "version": "1.0.2",
+  "title": "Advanced Orbital Manufacturing",
+  "author": "EquinoxIsWin",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base",
+    "space-age",
+    "advanced-nuclear",
+    "advanced-asteroid-belts"
+  ],
+  "description": "Expands and elaborates on orbital manufacturing.  A requisite step to the stars..."
+}

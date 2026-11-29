@@ -1,9 +1,0 @@
-{
-  "name": "advanced-electromagnetism",
-  "version": "1.0.0",
-  "title": "Advanced Electromagnetism",
-  "author": "EquinoxIsWin",
-  "factorio_version": "2.1",
-  "dependencies": ["base >= 2.1","space-age","advanced-nuclear","advanced_industrial_storage_tank"],
-  "description": "Overhauls Fulgoran technology with high-tier electromagnetism, heavy accumulators, and hyper-efficient holmium logistics.  Thank you PowerScooter for helping with the custom asteroids.  Thank you to ncc1702 for the beautiful work on the fusion thruster - implemented as the magnetic pinch thruster."
-}

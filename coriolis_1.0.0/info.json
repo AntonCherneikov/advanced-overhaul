@@ -1,9 +1,0 @@
-{
-  "name": "coriolis",
-  "version": "1.0.0",
-  "title": "Advanced Asteroid Belts",
-  "author": "EquinoxIsWin",
-  "factorio_version": "2.1", 
-  "dependencies": ["base >= 2.1","space-age","advanced-nuclear","? advanced-electromagnetism"],
-  "description": "Introduces a new planet, Coriolis, around which many moons orbit."
-}

@@ -5,7 +5,7 @@
 !.gitignore
 
 # Whitelist ONLY your overhaul mod folders
-!advanced_industrial_storage_tank*/
+!advanced-industrial-storage-tanks*/
 !advanced-agriculture*/
 !advanced-asteroid-belts*/
 !advanced-cannon-turret*/

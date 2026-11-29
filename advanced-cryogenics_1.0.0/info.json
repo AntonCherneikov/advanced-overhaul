@@ -1,9 +1,0 @@
-{
-  "name": "advanced-cryogenics",
-  "version": "1.0.0",
-  "title": "Advanced Cryogenics",
-  "author": "EquinoxIsWin",
-  "factorio_version": "2.1",
-  "dependencies": ["base >= 2.1","space-age","advanced-nuclear","advanced_industrial_storage_tank"],
-  "description": "Overhauls Aquilo technology with high-tier cryogenics, atmosphere reprocessing, and hyper-efficient lithium and fluoride logistics.  The final stop before fusion power is fully harnessed!"
-}
