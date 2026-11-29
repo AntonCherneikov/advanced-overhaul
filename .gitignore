@@ -1,0 +1,26 @@
+# Ignore everything in the main mods folder by default
+/*
+
+# Track this .gitignore file
+!.gitignore
+
+# Whitelist ONLY your overhaul mod folders
+!advanced_industrial_storage_tank*/
+!advanced-agriculture*/
+!advanced-asteroid-belts*/
+!advanced-cannon-turret*/
+!advanced-cryogenics*/
+!advanced-electromagnetism*/
+!advanced-fuel-refinery*/
+!advanced-metallurgy*/
+!advanced-nuclear*/
+!advanced-orbital-manufacturing*/
+!coriolis*/
+!orbital-strikes*/
+
+# Still ignore junk/archive files inside your whitelisted folders
+*.zip
+Thumbs.db
+desktop.ini
+*.bak
+*~

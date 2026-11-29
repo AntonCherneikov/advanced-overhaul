@@ -1,0 +1,9 @@
+{
+    "name": "advanced-cannon-turret",
+    "version": "1.0",
+    "title": "Advanced Cannon Turret",
+    "author": "EquinoxIsWin",
+    "factorio_version": "2.1",
+    "dependencies": ["base >= 2.0.0"],
+    "description": "A heavy-duty, 360-degree cannon turret for base defense. Credit and thanks to Ellswor, VortiK, Touhma and Reckless for previous work and inspiration. Original was: https://forums.factorio.com/viewtopic.php?t=14957"
+}

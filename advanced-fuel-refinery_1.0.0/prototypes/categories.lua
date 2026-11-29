@@ -1,0 +1,1 @@
+data:extend({{ type = "recipe-category", name = "fuel-refining" }})

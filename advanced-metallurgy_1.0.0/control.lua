@@ -1,0 +1,891 @@
+-- ==============================================================================
+-- 1. CONFIGURATION & CONSTANTS
+-- ==============================================================================
+
+local AGGRESSION_CHECK_INTERVAL = 3600           -- How often to check stats (3600 ticks = 60 seconds)
+local DEMOLISHER_AGGRO_REFRESH_RATE = 600        -- Refresh long-range aggro every 10 seconds (600 ticks)
+
+local PEGMATITE_AGGRESSION_THRESHOLD = 5000      -- Threshold in items mined
+local STEAM_AGGRESSION_THRESHOLD = 50000         -- Threshold in fluid stored
+local STEAM_ATTACK_COOLDOWN = 32000              -- Cooldown in ticks (32000 ticks = ~8.8 minutes)
+
+-- Spawn Distance Settings
+local PEGMATITE_SPAWN_MIN_DIST = 100
+local PEGMATITE_SPAWN_MAX_DIST = 200
+local STEAM_SPAWN_MIN_DIST = 300                 -- Far outside the reactor complex
+local STEAM_SPAWN_MAX_DIST = 450
+local STEAM_BASE_CLEARANCE_RADIUS = 60           -- Minimum distance from any player structure
+
+-- Pre-Caching & Staggered Wave Settings (Unique tick intervals: avoid 60, 120, 600, 3600)
+local SPAWN_SCOUT_INTERVAL = 90                  -- Scout 1 spot every 1.5s while caches are low
+local WAVE_DRIP_INTERVAL = 15                    -- Spawn 1 demolisher or 2 worms every 0.25s
+local MAX_CACHED_DEMOLISHER_SPOTS = 12           -- Reserve enough perimeter spots for 2+ full waves
+local MAX_CACHED_LAVA_SPOTS = 60                 -- Pre-validated lava coordinates near reactors
+local WORMS_PER_DRIP = 2                         -- Magma worms created per 15-tick step
+
+local ABLATIVE_REPAIR_PACK = "ablative-armor-repair-pack"
+local ABLATIVE_WALL_NAME = "spaceship-ablative-armor"
+local ABLATIVE_HEAL_AMOUNT = 250
+local ABLATIVE_REPAIR_PORT_RANGE = 16            -- Range of the spaceship-repair-bay
+local ABLATIVE_PERSONAL_TICK_RATE = 60
+local ABLATIVE_ORBIT_TICK_RATE = 120
+local ABLATIVE_TRANSIT_TICK_RATE = 360
+
+local SAFE_ENTITIES = {
+    ["geothermal-reactor"] = true,
+    ["sic-high-pressure-pipe"] = true,
+    ["sic-high-pressure-underground-pipe"] = true,
+    ["sic-high-pressure-storage-tank"] = true,
+    ["supercritical-steam-generator"] = true,
+    ["foundry"] = true,
+    --["flare-stack"] = true,
+    ["pump"] = true,
+    ["sic-advanced-industrial-storage-tank"] = true,
+    ["arc-furnace"] = true
+}
+
+local LAVA_TILE_NAMES = {
+    ["lava"] = true,
+    ["lava-hot"] = true
+}
+
+local DEMOLISHER_FILTERS = {
+    {filter = "type", type = "segmented-unit"},
+    {filter = "type", type = "segmented-unit-segment"}
+}
+
+-- ==============================================================================
+-- 2. HELPER FUNCTIONS: DEMOLISHER & STEAM LOGIC
+-- ==============================================================================
+
+local function spawn_pegmatite_patch(surface, center_pos, base_amount)
+    local radius = 4
+    for x = -radius, radius do
+        for y = -radius, radius do
+            if (x * x + y * y) <= (radius * radius) then
+                local pos = {x = center_pos.x + x, y = center_pos.y + y}
+                if surface.can_place_entity({name = "vitrified-pegmatite", position = pos}) then
+                    surface.create_entity({
+                        name = "vitrified-pegmatite",
+                        position = pos,
+                        amount = math.random(base_amount * 0.8, base_amount * 1.2)
+                    })
+                end
+            end
+        end
+    end
+end
+
+-- Registers a spawned demolisher so its retaliation timer never wears off mid-journey
+local function register_hunter_aggro(demolisher, target, force)
+    demolisher.damage(1, force, "physical", target)
+
+    storage.script_demolishers = storage.script_demolishers or {}
+    storage.script_demolishers[demolisher.unit_number] = true
+
+    storage.active_hunters = storage.active_hunters or {}
+    storage.active_hunters[demolisher.unit_number] = {
+        demolisher = demolisher,
+        target = target,
+        force = force
+    }
+end
+
+-- Periodically refreshes aggro on long-range demolishers until they reach the base
+local function refresh_demolisher_aggro()
+    if not storage.active_hunters then return end
+
+    for unit_number, data in pairs(storage.active_hunters) do
+        local demo = data.demolisher
+        if not demo or not demo.valid then
+            storage.active_hunters[unit_number] = nil
+        else
+            local target = data.target
+            local force = data.force
+
+            -- If the original target reactor/extractor was destroyed, pick a new one on the same surface
+            if (not target or not target.valid) and force and force.valid then
+                local fallback_targets = demo.surface.find_entities_filtered({
+                    name = {"geothermal-reactor", "arc-furnace", "core-extractor"},
+                    force = force,
+                    limit = 1
+                })
+                target = fallback_targets[1]
+                data.target = target
+            end
+
+            if target and target.valid and force and force.valid then
+                demo.damage(1, force, "physical", target)
+            else
+                storage.active_hunters[unit_number] = nil
+            end
+        end
+    end
+end
+
+-- Pegmatite helper: spawns anywhere it can find a spot within 100-200 tiles
+local function find_fast_demolisher_spawn(surface, center_pos, demo_name)
+    for attempt = 1, 8 do
+        local angle = math.random() * 2 * math.pi
+        local distance = math.random(PEGMATITE_SPAWN_MIN_DIST, PEGMATITE_SPAWN_MAX_DIST)
+        local search_pos = {
+            x = center_pos.x + (math.cos(angle) * distance),
+            y = center_pos.y + (math.sin(angle) * distance)
+        }
+        local spawn_pos = surface.find_non_colliding_position(demo_name, search_pos, 24, 8)
+        if spawn_pos then
+            return spawn_pos
+        end
+    end
+    return nil
+end
+
+-- Caches reactor/arc-furnace positions on Vulcanus so the background scout never scans the whole surface
+local function refresh_vulcanus_reactors(force)
+    local surface = game.surfaces["vulcanus"]
+    if not surface then return {} end
+
+    local reactors = surface.find_entities_filtered({
+        name = {"geothermal-reactor", "arc-furnace"},
+        force = force
+    })
+
+    local positions = {}
+    for i = 1, #reactors do
+        local r = reactors[i]
+        if r.valid then
+            positions[#positions + 1] = r.position
+        end
+    end
+
+    storage.cached_reactor_positions = positions
+    storage.steam_target_force = force.name
+
+    if #positions == 0 then
+        storage.cached_steam_spawns = {}
+        storage.cached_lava_spots = {}
+    end
+
+    return reactors
+end
+
+-- Lightweight single-attempt perimeter check (used by background scout and rare emergency fallback)
+local function try_single_perimeter_spot(surface, center_pos, demo_name, player_force, ignore_clearance)
+    local min_dist = ignore_clearance and 220 or STEAM_SPAWN_MIN_DIST
+    local max_dist = ignore_clearance and 350 or STEAM_SPAWN_MAX_DIST
+
+    local angle = math.random() * 2 * math.pi
+    local distance = math.random(min_dist, max_dist)
+    local search_pos = {
+        x = center_pos.x + (math.cos(angle) * distance),
+        y = center_pos.y + (math.sin(angle) * distance)
+    }
+
+    local chunk_pos = {x = math.floor(search_pos.x / 32), y = math.floor(search_pos.y / 32)}
+    if not surface.is_chunk_generated(chunk_pos) then return nil end
+
+    if not ignore_clearance then
+        local clearance_box = {
+            {search_pos.x - STEAM_BASE_CLEARANCE_RADIUS, search_pos.y - STEAM_BASE_CLEARANCE_RADIUS},
+            {search_pos.x + STEAM_BASE_CLEARANCE_RADIUS, search_pos.y + STEAM_BASE_CLEARANCE_RADIUS}
+        }
+        if surface.count_entities_filtered({area = clearance_box, force = player_force, limit = 1}) > 0 then
+            return nil
+        end
+    end
+
+    return surface.find_non_colliding_position(demo_name, search_pos, 24, 8)
+end
+
+-- BACKGROUND SCOUT: Slowly fills spawn caches during the 8.8-minute downtime, then idles at ~0.00 ms
+local function scout_steam_spawn_locations()
+    storage.cached_steam_spawns = storage.cached_steam_spawns or {}
+    storage.cached_lava_spots = storage.cached_lava_spots or {}
+
+    local need_demos = #storage.cached_steam_spawns < MAX_CACHED_DEMOLISHER_SPOTS
+    local need_lava = #storage.cached_lava_spots < MAX_CACHED_LAVA_SPOTS
+    if not need_demos and not need_lava then return end
+
+    local surface = game.surfaces["vulcanus"]
+    if not surface then return end
+
+    local reactor_positions = storage.cached_reactor_positions
+    if not reactor_positions or #reactor_positions == 0 then return end
+
+    local force_name = storage.steam_target_force or "player"
+    local player_force = game.forces[force_name] or game.forces["player"]
+    local center_pos = reactor_positions[math.random(#reactor_positions)]
+
+    -- 1. Scout ONE perimeter spot per tick (tested with big-demolisher so any size fits)
+    if need_demos then
+        local misses = storage.scout_consecutive_misses or 0
+        local use_fallback = (misses >= 20)
+        local spot = try_single_perimeter_spot(surface, center_pos, "big-demolisher", player_force, use_fallback)
+
+        if spot then
+            storage.cached_steam_spawns[#storage.cached_steam_spawns + 1] = {
+                pos = spot,
+                strict = not use_fallback
+            }
+            storage.scout_consecutive_misses = 0
+        else
+            storage.scout_consecutive_misses = use_fallback and 0 or (misses + 1)
+        end
+    end
+
+    -- 2. Scout THREE lava coordinates per tick (pure tile lookups, negligible cost)
+    if need_lava then
+        for _ = 1, 3 do
+            if #storage.cached_lava_spots >= MAX_CACHED_LAVA_SPOTS then break end
+
+            local angle = math.random() * 2 * math.pi
+            local dist = math.random(20, 200)
+            local pos = {
+                x = math.floor(center_pos.x + math.cos(angle) * dist) + 0.5,
+                y = math.floor(center_pos.y + math.sin(angle) * dist) + 0.5
+            }
+
+            local tile = surface.get_tile(pos.x, pos.y)
+            if tile and tile.valid and LAVA_TILE_NAMES[tile.name] then
+                storage.cached_lava_spots[#storage.cached_lava_spots + 1] = pos
+            end
+        end
+    end
+end
+
+-- Pulls a pre-cached spot and confirms the player hasn't built over it since it was scouted
+local function pop_valid_demolisher_spot(surface, target_pos, demo_name, player_force)
+    local cache = storage.cached_steam_spawns or {}
+
+    for _ = 1, 3 do
+        if #cache == 0 then break end
+        local entry = table.remove(cache)
+        local pos = entry.pos or entry
+        local check_clearance = (entry.strict ~= false)
+
+        local clear = true
+        if check_clearance then
+            local clearance_box = {
+                {pos.x - STEAM_BASE_CLEARANCE_RADIUS, pos.y - STEAM_BASE_CLEARANCE_RADIUS},
+                {pos.x + STEAM_BASE_CLEARANCE_RADIUS, pos.y + STEAM_BASE_CLEARANCE_RADIUS}
+            }
+            clear = (surface.count_entities_filtered({area = clearance_box, force = player_force, limit = 1}) == 0)
+        end
+
+        if clear then
+            if surface.can_place_entity({name = demo_name, position = pos}) then
+                return pos
+            end
+            local nudged = surface.find_non_colliding_position(demo_name, pos, 8, 2)
+            if nudged then return nudged end
+        end
+    end
+
+    -- Emergency fallback only if the cache was emptied (e.g. spamming /spawn_worm steam)
+    for attempt = 1, 4 do
+        local spot = try_single_perimeter_spot(surface, target_pos, demo_name, player_force, attempt > 2)
+        if spot then return spot end
+    end
+    return nil
+end
+
+-- DRIP SPAWNER: Spawns queued demolishers and magma worms smoothly across multiple ticks
+local function process_pending_spawns()
+    local queue = storage.pending_spawns
+    if not queue or #queue == 0 then return end
+
+    local surface = game.surfaces["vulcanus"]
+    if not surface then
+        storage.pending_spawns = {}
+        return
+    end
+
+    local next_job = queue[#queue]
+
+    -- Spawn at most ONE demolisher on this tick
+    if next_job.kind == "demolisher" then
+        table.remove(queue)
+        local force = next_job.force
+        if not force or not force.valid then return end
+
+        local target = next_job.target
+        if not target or not target.valid then
+            local fallback = surface.find_entities_filtered({
+                name = {"geothermal-reactor", "arc-furnace"},
+                force = force,
+                limit = 1
+            })
+            target = fallback[1]
+        end
+        if not target or not target.valid then return end
+
+        local spawn_pos = pop_valid_demolisher_spot(surface, target.position, next_job.name, force)
+        if spawn_pos then
+            local demolisher = surface.create_entity({
+                name = next_job.name,
+                position = spawn_pos,
+                force = "enemy"
+            })
+            if demolisher then
+                register_hunter_aggro(demolisher, target, force)
+            end
+        end
+        return
+    end
+
+    -- Otherwise, drip out up to WORMS_PER_DRIP magma worms on this tick
+    local worms_handled = 0
+    while worms_handled < WORMS_PER_DRIP and #queue > 0 and queue[#queue].kind == "worm" do
+        local job = table.remove(queue)
+        worms_handled = worms_handled + 1
+
+        local pos = job.pos
+        if not pos and job.target_pos then
+            for _ = 1, 4 do
+                local angle = math.random() * 2 * math.pi
+                local dist = math.random(20, 200)
+                local candidate = {
+                    x = math.floor(job.target_pos.x + math.cos(angle) * dist) + 0.5,
+                    y = math.floor(job.target_pos.y + math.sin(angle) * dist) + 0.5
+                }
+                local tile = surface.get_tile(candidate.x, candidate.y)
+                if tile and tile.valid and LAVA_TILE_NAMES[tile.name] then
+                    pos = candidate
+                    break
+                end
+            end
+        end
+
+        if pos then
+            local area = {{pos.x - 2, pos.y - 2}, {pos.x + 2, pos.y + 2}}
+            if surface.count_entities_filtered({area = area, name = "magma-worm-turret", limit = 1}) == 0 then
+                surface.create_entity({name = "magma-worm-turret", position = pos, force = "enemy"})
+            end
+        end
+    end
+end
+
+local function trigger_demolisher_attack(force)
+    local surface = game.surfaces["vulcanus"]
+    if not surface then return end
+
+    local extractors = surface.find_entities_filtered({name = "core-extractor", force = force})
+    local targets = {}
+    for i = 1, #extractors do
+        local extractor = extractors[i]
+        if extractor.status == defines.entity_status.working then
+            targets[#targets + 1] = extractor
+        end
+    end
+
+    if #targets == 0 then return end
+    
+    local target = targets[math.random(#targets)]
+    local spawn_pos = find_fast_demolisher_spawn(surface, target.position, "medium-demolisher")
+    
+    if spawn_pos then
+        local demolisher = surface.create_entity({
+            name = "medium-demolisher",
+            position = spawn_pos,
+            force = "enemy"
+        })
+        
+        if demolisher then
+            register_hunter_aggro(demolisher, target, force)
+            game.print({"message.demolisher-attack-warning"})
+        end
+    end
+end
+
+-- Queues a steam demolisher wave using pre-cached coordinates (near-zero work on trigger tick)
+local function trigger_steam_demolisher_attack(force)
+    local surface = game.surfaces["vulcanus"]
+    if not surface then return false end
+
+    local reactors = refresh_vulcanus_reactors(force)
+    if #reactors == 0 then return false end
+
+    local target = reactors[math.random(#reactors)]
+    if not target or not target.valid then return false end
+    local target_pos = target.position
+
+    local roll = math.random(1, 100)
+    local demo_name, demo_count
+    if roll <= 82 then
+        demo_name, demo_count = "small-demolisher", math.random(1, 5)
+    elseif roll <= 98 then
+        demo_name, demo_count = "medium-demolisher", math.random(1, 2)
+    else
+        demo_name, demo_count = "big-demolisher", 1
+    end
+
+    storage.pending_spawns = storage.pending_spawns or {}
+    storage.cached_lava_spots = storage.cached_lava_spots or {}
+
+    -- Push magma worms first so demolishers (at the end of the stack) pop and spawn first
+    local worm_target_count = math.random(20, 40)
+    for _ = 1, worm_target_count do
+        local lava_pos = (#storage.cached_lava_spots > 0) and table.remove(storage.cached_lava_spots) or nil
+        storage.pending_spawns[#storage.pending_spawns + 1] = {
+            kind = "worm",
+            pos = lava_pos,
+            target_pos = target_pos
+        }
+    end
+
+    for _ = 1, demo_count do
+        storage.pending_spawns[#storage.pending_spawns + 1] = {
+            kind = "demolisher",
+            name = demo_name,
+            target = target,
+            force = force
+        }
+    end
+
+    game.print({"message.steam-demolisher-attack-warning"})
+    game.forces["player"].play_sound({path = "steam-demolisher-attack-warning", volume_modifier = 1.0})
+    game.forces["player"].play_sound({path = "drone-alarm", volume_modifier = 0.85})
+    return true
+end
+
+-- ==============================================================================
+-- 3. HELPER FUNCTIONS: ABLATIVE ARMOR LOGIC
+-- ==============================================================================
+
+local function process_personal_ablative_repairs()
+    storage.personal_repair_pools = storage.personal_repair_pools or {}
+
+    for _, player in pairs(game.connected_players) do
+        local character = player.character
+        if character and character.grid then
+            local inventory = player.get_main_inventory()
+            local packs_available = inventory and inventory.get_item_count(ABLATIVE_REPAIR_PACK) or 0
+            local player_juice = storage.personal_repair_pools[player.index] or 0
+            
+            if packs_available > 0 or player_juice > 0 then
+                for _, equipment in pairs(character.grid.equipment) do
+                    if equipment.name == "personal-ablative-armor" and equipment.shield < equipment.max_shield then
+                        
+                        local missing_shield = equipment.max_shield - equipment.shield
+                        local pack_value = ABLATIVE_HEAL_AMOUNT
+                        if player.force.technologies["ablative-armor-optimization"] and player.force.technologies["ablative-armor-optimization"].researched then
+                            pack_value = pack_value * 2
+                        end
+
+                        local target_heal = math.min(missing_shield, pack_value)
+
+                        if player_juice < target_heal and packs_available > 0 then
+                            inventory.remove({name = ABLATIVE_REPAIR_PACK, count = 1})
+                            packs_available = packs_available - 1
+                            player_juice = player_juice + pack_value
+                        end
+
+                        if player_juice > 0 then
+                            local heal_applied = math.min(target_heal, player_juice)
+                            equipment.shield = equipment.shield + heal_applied
+                            player_juice = player_juice - heal_applied
+                            
+                            player.play_sound({path = "ablative-armor-repair-sound", volume = 0.8})
+                            player.create_local_flying_text({
+                                text = "+" .. math.floor(heal_applied) .. " Ablative Integrity",
+                                position = player.position,
+                                color = {r = 1, g = 0.8, b = 0}
+                            })
+                        end
+                        break 
+                    end
+                end
+                
+                storage.personal_repair_pools[player.index] = player_juice
+            end
+        end
+    end
+end
+
+local function process_bay_ablative_repairs(event)
+    storage.bay_repair_pools = storage.bay_repair_pools or {}
+
+    for _, surface in pairs(game.surfaces) do
+        local platform = surface.platform
+        if platform then
+            local is_parked = (platform.speed == 0)
+            
+            if is_parked or (event.tick % ABLATIVE_TRANSIT_TICK_RATE == 0) then
+                local bays = surface.find_entities_filtered({name = "spaceship-repair-bay"})
+                if #bays > 0 then
+                    
+                    local damaged_walls = {}
+                    local all_walls = surface.find_entities_filtered({name = ABLATIVE_WALL_NAME})
+                    for i = 1, #all_walls do
+                        local wall = all_walls[i]
+                        if wall.health < (wall.max_health or 1450) then
+                            damaged_walls[#damaged_walls + 1] = wall
+                        end
+                    end
+                    
+                    if #damaged_walls > 0 then
+                        for i = 1, #bays do
+                            local bay = bays[i]
+                            if not bay.valid then
+                                storage.bay_repair_pools[bay.unit_number] = nil
+                            else
+                                local inv = bay.get_inventory(defines.inventory.roboport_material)
+                                local packs_available = inv and inv.valid and inv.get_item_count(ABLATIVE_REPAIR_PACK) or 0
+                                local bay_juice = storage.bay_repair_pools[bay.unit_number] or 0
+                                
+                                if packs_available > 0 or bay_juice > 0 then
+                                    local force = bay.force 
+                                    local max_repairs = 1
+                                    local pack_value = ABLATIVE_HEAL_AMOUNT
+                                    
+                                    if force then
+                                        if force.technologies["ablative-armor-deployment-2"] and force.technologies["ablative-armor-deployment-2"].researched then
+                                            max_repairs = 10
+                                        elseif force.technologies["ablative-armor-deployment-1"] and force.technologies["ablative-armor-deployment-1"].researched then
+                                            max_repairs = 4
+                                        end
+                                        
+                                        if force.technologies["ablative-armor-optimization"] and force.technologies["ablative-armor-optimization"].researched then
+                                            pack_value = pack_value * 2
+                                        end
+                                    end
+
+                                    local repairs_this_tick = 0
+                                    local bay_pos = bay.position
+                                    
+                                    for j = 1, #damaged_walls do
+                                        local wall = damaged_walls[j]
+                                        if math.abs(wall.position.x - bay_pos.x) <= ABLATIVE_REPAIR_PORT_RANGE and 
+                                           math.abs(wall.position.y - bay_pos.y) <= ABLATIVE_REPAIR_PORT_RANGE then
+                                           
+                                            local max_hp = wall.max_health or 1450
+                                            local missing_hp = max_hp - wall.health
+                                            
+                                            if missing_hp > 0 then
+                                                local target_heal = math.min(missing_hp, pack_value)
+                                                
+                                                if bay_juice < target_heal and packs_available > 0 then
+                                                    inv.remove({name = ABLATIVE_REPAIR_PACK, count = 1})
+                                                    packs_available = packs_available - 1
+                                                    bay_juice = bay_juice + pack_value
+                                                end
+                                                
+                                                if bay_juice > 0 then
+                                                    local heal_applied = math.min(target_heal, bay_juice)
+                                                    
+                                                    wall.health = wall.health + heal_applied
+                                                    bay_juice = bay_juice - heal_applied
+                                                    
+                                                    repairs_this_tick = repairs_this_tick + 1
+                                                    
+                                                    local float_y_offset = -0.5 - (repairs_this_tick * 0.3)
+                                                    
+                                                    rendering.draw_text({
+                                                        text = "+" .. math.floor(heal_applied),
+                                                        surface = surface,
+                                                        target = wall,
+                                                        target_offset = {0, float_y_offset},
+                                                        color = {r = 0.2, g = 1.0, b = 0.2}, 
+                                                        time_to_live = 60, 
+                                                        alignment = "center"
+                                                    })
+
+                                                    surface.play_sound({
+                                                        path = "ablative-armor-repair-sound", 
+                                                        position = wall.position, 
+                                                        volume = 0.8
+                                                    })
+                                                end
+                                            end
+                                            
+                                            if repairs_this_tick >= max_repairs then
+                                                break
+                                            end
+                                        end
+                                    end
+                                    
+                                    storage.bay_repair_pools[bay.unit_number] = bay_juice
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- ==============================================================================
+-- 4. EVENT HANDLERS (ON TICK / ON DAMAGE / ON DEATH)
+-- ==============================================================================
+
+-- Keep long-distance demolishers locked onto their targets until they die
+script.on_nth_tick(DEMOLISHER_AGGRO_REFRESH_RATE, refresh_demolisher_aggro)
+
+-- Pre-cache spawn spots during downtime and drip out queued waves smoothly
+script.on_nth_tick(SPAWN_SCOUT_INTERVAL, scout_steam_spawn_locations)
+script.on_nth_tick(WAVE_DRIP_INTERVAL, process_pending_spawns)
+
+script.on_nth_tick(AGGRESSION_CHECK_INTERVAL, function(event)
+    storage.pegmatite_baseline = storage.pegmatite_baseline or {}
+    storage.steam_cooldowns = storage.steam_cooldowns or {}
+    local vulcanus = game.surfaces["vulcanus"]
+
+    for _, force in pairs(game.forces) do
+        if force.name ~= "enemy" and force.name ~= "neutral" then
+            local pegmatite_total = 0
+            for _, surface in pairs(game.surfaces) do
+                local item_stats = force.get_item_production_statistics(surface)
+                if item_stats then
+                    pegmatite_total = pegmatite_total + item_stats.get_input_count("vitrified-pegmatite")
+                end
+            end
+            
+            if not storage.pegmatite_baseline[force.name] then
+                storage.pegmatite_baseline[force.name] = pegmatite_total
+            end
+            
+            if (pegmatite_total - storage.pegmatite_baseline[force.name]) >= PEGMATITE_AGGRESSION_THRESHOLD then
+                storage.pegmatite_baseline[force.name] = pegmatite_total
+                trigger_demolisher_attack(force)
+            end
+
+            -- Keep reactor center positions updated once per minute for the background scout
+            if vulcanus and (force.name == (storage.steam_target_force or "player") or not storage.cached_reactor_positions or #storage.cached_reactor_positions == 0) then
+                refresh_vulcanus_reactors(force)
+            end
+
+            -- Verify cooldown first before scanning fluid containers on Vulcanus
+            local last_attack_tick = storage.steam_cooldowns[force.name] or -STEAM_ATTACK_COOLDOWN
+            if vulcanus and event.tick >= (last_attack_tick + STEAM_ATTACK_COOLDOWN) then
+                local steam_stored = 0
+                local fluid_containers = vulcanus.find_entities_filtered({
+                    name = {
+                        "sic-high-pressure-storage-tank", 
+                        "sic-advanced-industrial-storage-tank"
+                    },
+                    force = force
+                })
+                
+                for i = 1, #fluid_containers do
+                    local contents = fluid_containers[i].get_fluid_contents()
+                    if contents["supercritical-steam"] then
+                        steam_stored = steam_stored + contents["supercritical-steam"]
+                        if steam_stored >= STEAM_AGGRESSION_THRESHOLD then
+                            break
+                        end
+                    end
+                end
+                
+                if steam_stored >= STEAM_AGGRESSION_THRESHOLD then
+                    if trigger_steam_demolisher_attack(force) then
+                        storage.steam_cooldowns[force.name] = event.tick
+                    end
+                end
+            end
+        end
+    end
+end)
+
+if process_personal_ablative_repairs then
+    script.on_nth_tick(ABLATIVE_PERSONAL_TICK_RATE, process_personal_ablative_repairs)
+end
+
+script.on_nth_tick(ABLATIVE_ORBIT_TICK_RATE, process_bay_ablative_repairs)
+
+script.on_event(defines.events.on_entity_damaged, function(event)
+    local entity = event.entity
+    if not entity or not entity.valid then return end
+    
+    local is_fatal = (event.final_health and event.final_health <= 0) or (entity.health <= 0)
+    if not is_fatal then return end
+
+    local ent_type = entity.type
+    local name = entity.name
+
+    if ent_type == "segmented-unit" then
+        storage.script_demolishers = storage.script_demolishers or {}
+        if storage.active_hunters then
+            storage.active_hunters[entity.unit_number] = nil
+        end
+        
+        if storage.script_demolishers[entity.unit_number] then
+            storage.script_demolishers[entity.unit_number] = nil
+        else
+            local ore_amount = 1500
+            if name:find("medium") then ore_amount = 3000
+            elseif name:find("big") then ore_amount = 9000
+            elseif name:find("behemoth") then ore_amount = 18000 end
+            
+            spawn_pegmatite_patch(entity.surface, entity.position, ore_amount)
+            
+            local force = event.force
+            if force and force.technologies["advanced-metallurgy-tech"] then
+                if not force.technologies["advanced-metallurgy-tech"].enabled then
+                    force.technologies["advanced-metallurgy-tech"].enabled = true
+                    game.print({"message.tech-unlocked"})
+                end
+            else
+                for _, f in pairs(game.forces) do
+                    if f.technologies["advanced-metallurgy-tech"] and not f.technologies["advanced-metallurgy-tech"].enabled then
+                        f.technologies["advanced-metallurgy-tech"].enabled = true
+                        game.print({"message.tech-unlocked"})
+                    end
+                end
+            end
+            game.print({"message.demolisher-crystallized"})
+        end
+
+        entity.destroy()
+        return
+    end
+
+    if ent_type == "segmented-unit-segment" then
+        entity.destroy()
+    end
+end, DEMOLISHER_FILTERS)
+
+script.on_event(defines.events.on_entity_died, function(event)
+    if event.corpses then
+        for _, corpse in pairs(event.corpses) do
+            if corpse and corpse.valid then
+                corpse.destroy()
+            end
+        end
+    end
+end, DEMOLISHER_FILTERS)
+
+-- ==============================================================================
+-- Zero-UPS Pipe Meltdown Intercept (Dynamic Fluid Check)
+-- ==============================================================================
+local VANILLA_PIPES = {
+    ["pipe"] = true,
+    ["pipe-to-ground"] = true,
+    ["storage-tank"] = true
+    --["pump"] = true 
+}
+
+local DANGEROUS_SOURCES = {
+    ["geothermal-reactor"] = true,
+    ["sic-high-pressure-pipe"] = true,
+    ["sic-high-pressure-underground-pipe"] = true,
+    ["sic-high-pressure-storage-tank"] = true
+}
+
+local DANGEROUS_FLUIDS = {
+    ["supercritical-steam"] = true,
+    ["lava"] = true,
+    ["molten-silicon"] = true,
+    ["molten-glass"] = true,
+    ["molten-tungsten"] = true
+}
+
+local function trigger_meltdown(surface, position, offending_entity)
+    surface.create_entity{name = "massive-explosion", position = position}
+    
+    for i = 1, 40 do
+        surface.create_trivial_smoke({
+            name = "turbine-smoke", 
+            position = {
+                position.x + (math.random() * 6 - 3), 
+                position.y + (math.random() * 6 - 3)
+            }
+        })
+    end
+    
+    local blast_area = {{position.x - 3, position.y - 3}, {position.x + 3, position.y + 3}}
+    local victims = surface.find_entities(blast_area)
+    
+    for i = 1, #victims do
+        local victim = victims[i]
+        if victim.valid and victim.health then
+            victim.damage(200, "enemy", "explosion")
+        end
+    end
+    
+    if offending_entity and offending_entity.valid then
+        offending_entity.destroy()
+    end
+end
+
+local function on_entity_built(event)
+    local entity = event.entity or event.created_entity
+    if not entity or not entity.valid then return end
+
+    local is_vanilla = VANILLA_PIPES[entity.name]
+    local is_dangerous = DANGEROUS_SOURCES[entity.name]
+
+    if not is_vanilla and not is_dangerous then return end
+
+    if is_vanilla then
+        local contents = entity.get_fluid_contents()
+        for fluid_name, _ in pairs(contents) do
+            if DANGEROUS_FLUIDS[fluid_name] then
+                trigger_meltdown(entity.surface, entity.position, entity)
+                return
+            end
+        end
+    end
+
+    local box = entity.bounding_box
+    local search_area = {
+        {box.left_top.x - 0.5, box.left_top.y - 0.5}, 
+        {box.right_bottom.x + 0.5, box.right_bottom.y + 0.5}
+    }
+    
+    local neighbors = entity.surface.find_entities_filtered{area = search_area}
+
+    for i = 1, #neighbors do
+        local neighbor = neighbors[i]
+        if neighbor.valid and neighbor.unit_number ~= entity.unit_number then
+            
+            if is_vanilla and DANGEROUS_SOURCES[neighbor.name] then
+                trigger_meltdown(entity.surface, entity.position, entity)
+                return 
+                
+            elseif is_dangerous and VANILLA_PIPES[neighbor.name] then
+                trigger_meltdown(neighbor.surface, neighbor.position, neighbor)
+                return
+            end
+        end
+    end
+end
+
+local build_events = {
+    defines.events.on_built_entity,
+    defines.events.on_robot_built_entity,
+    defines.events.script_raised_built,
+    defines.events.script_raised_revive
+}
+
+for _, e in ipairs(build_events) do
+    script.on_event(e, on_entity_built)
+end
+
+-- ==============================================================================
+-- Trigger Commands
+-- ==============================================================================
+commands.add_command("spawn_worm", "Manually trigger a demolisher attack. Usage: /spawn_worm [steam/pegmatite]", function(command)
+    local player = game.get_player(command.player_index)
+    
+    if not player or not player.admin then
+        if player then player.print("Only admins can use this command.") end
+        return
+    end
+    
+    local target_type = command.parameter
+    
+    if target_type == "steam" then
+        if trigger_steam_demolisher_attack then
+            trigger_steam_demolisher_attack(player.force)
+            player.print("Steam Demolisher wave triggered manually.")
+        end
+    elseif target_type == "pegmatite" then
+        if trigger_demolisher_attack then
+            trigger_demolisher_attack(player.force)
+            player.print("Pegmatite Demolisher wave triggered manually.")
+        end
+    else
+        player.print("Invalid parameter. Please use: /spawn_worm steam OR /spawn_worm pegmatite")
+    end
+end)

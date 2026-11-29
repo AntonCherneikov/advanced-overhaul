@@ -1,0 +1,12 @@
+{
+  "name": "orbital-strikes",
+  "version": "1.0.0",
+  "title": "Orbital Strikes",
+  "author": "EquinoxIsWin",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.0.0",
+    "space-age >= 2.0.0"
+  ],
+  "description": "Call down devastating, specialized orbital bombardments directly from your space platforms."
+}
