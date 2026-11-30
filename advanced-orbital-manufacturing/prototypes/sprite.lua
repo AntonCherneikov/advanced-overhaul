@@ -57,5 +57,18 @@ data:extend({
     filename = "__space-age__/sound/entity/electromagnetic-plant/electromagnetic-plant-warmup.ogg",
     volume = 0.85,
     speed = 0.85
+  },
+  {
+    type = "sound",
+    name = "field-projector-warning-sound",
+	filename = "__advanced-orbital-manufacturing__/sound/field-projector/ship-alarm.ogg",
+    volume = 2.5,
+    speed = 1.0,
+    audible_distance_modifier = 2.5,
+    aggregation = {
+      max_count = 1,
+      remove = true,
+      count_already_playing = true
+    }
   }
 })

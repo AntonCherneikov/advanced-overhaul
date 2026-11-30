@@ -1,6 +1,6 @@
 local PROJECTOR_NAME = "field-projector"
 
--- OP test tuning + performance parameters
+-- Tuning + performance parameters
 local CONFIG = {
   radius = 32,                  -- Huge 32-tile dome (64-tile diameter)
   impact_offset = 1.5,          -- Tiles past radius to draw the impact flash
@@ -9,16 +9,18 @@ local CONFIG = {
   empty_backoff = 8,            -- Extra ticks to sleep when a moving ship sees 0 asteroids
   sound_cooldown = 8,           -- Minimum ticks between impact sounds per projector
   arc_cooldown = 4,             -- Minimum ticks between reactive arc spawns per projector
-  min_active_energy = 10e6,     -- 10 MJ floor before collapse
-  reboot_energy = 50e6,         -- 50 MJ to come back online
-  reboot_cooldown = 180,        -- 3 seconds (180 ticks) downtime
+  min_active_energy = 25e6,     -- MJ floor before collapse
+  reboot_energy = 120e6,        -- MJ to come back online
+  reboot_cooldown = 60 * 3,     -- Ticks * seconds downtime (=ticks)
   deflect_push = 3.5,           -- Extra tiles shoved outside the perimeter rim
   ablation_damage = 1200,       -- True damage per hit (instantly pops small/medium, melts big/huge)
-  base_impact_energy = 20e6,     -- 20 MJ base drain per deflection tick
+  base_impact_energy = 6e6,     -- MJ base drain per deflection tick
   show_idle_dome = true,        -- Set false to hide the idle dome completely
   idle_brightness = 0.08,       -- Faint idle dome visibility
   arc_brightness = 0.80,        -- Bright reactive pie-slice flare on impact
-  impact_brightness = 0.95      -- Bright localized impact spark
+  impact_brightness = 0.95,     -- Bright localized impact spark
+  warning_ratio = 0.70,         -- Plays once when charge drops into struggling orange
+  warning_reset_ratio = 0.82    -- Re-arms only after recovering solidly back into cyan
 }
 
 local SPRITE_SIZE_PX = 1024
@@ -26,7 +28,6 @@ local RIM_PADDING_COMP = 1.08   -- Compensates for ~8% outer glow padding so rim
 local DOME_SPRITE_SCALE = ((CONFIG.radius * 2 * 32) / SPRITE_SIZE_PX) * RIM_PADDING_COMP
 local TWO_PI = 2 * math.pi
 
--- Energy drain multiplier by asteroid size prefix (memoized at runtime)
 local SIZE_MULTIPLIER = {
   small  = 1.0,
   medium = 2.0,
@@ -55,16 +56,28 @@ local function get_shield_tint(ratio, brightness)
   brightness = brightness or 0.85
 
   local r, g, b
-  if ratio > 0.5 then
-    local t = (ratio - 0.5) * 2
-    r = 1.0 * (1 - t) + 0.35 * t
-    g = 0.70 * (1 - t) + 0.92 * t
-    b = 0.15 * (1 - t) + 1.00 * t
+  if ratio >= 0.80 then
+    r, g, b = 0.35, 0.92, 1.00
+  elseif ratio >= 0.70 then
+    local t = (ratio - 0.70) / 0.10
+    r = 1.00 * (1 - t) + 0.35 * t
+    g = 0.68 * (1 - t) + 0.92 * t
+    b = 0.10 * (1 - t) + 1.00 * t
+  elseif ratio >= 0.25 then
+    local t = (ratio - 0.25) / 0.45
+    r = 1.00
+    g = 0.38 * (1 - t) + 0.68 * t
+    b = 0.05 * (1 - t) + 0.10 * t
   else
-    local t = ratio * 2
-    r = 1.0
-    g = 0.20 * (1 - t) + 0.70 * t
-    b = 0.15
+    local t = ratio / 0.25
+    r = 1.00
+    g = 0.10 * (1 - t) + 0.38 * t
+    b = 0.05
+  end
+
+  if ratio < 0.70 then
+    local strain = (0.70 - ratio) / 0.70
+    brightness = math.min(1.0, brightness * (1 + 0.65 * strain))
   end
 
   return {r = r * brightness, g = g * brightness, b = b * brightness, a = 1}
@@ -175,7 +188,8 @@ local function register_projector(entity)
     last_arc_tick = 0,
     last_tint_step = -1,
     last_visible = nil,
-    dome = nil
+    dome = nil,
+    orange_warned = (buffer <= 0) or (ratio < CONFIG.warning_ratio)
   }
 
   storage.projectors[id] = entry
@@ -234,6 +248,7 @@ local function rebuild_storage()
 end
 
 local function collapse_shield(entry, tick)
+  entry.orange_warned = true
   entry.active = false
   entry.reboot_tick = tick + CONFIG.reboot_cooldown
   if entry.dome and entry.dome.valid then
@@ -285,6 +300,20 @@ local function process_projector(entry, tick)
   end
 
   ensure_visuals(entry, ratio)
+
+  -- One-shot warning hum/alarm when crossing into struggling orange (with cyan hysteresis reset)
+  if ratio < CONFIG.warning_ratio then
+    if not entry.orange_warned then
+      entry.orange_warned = true
+      surface.play_sound({
+        path = "field-projector-warning-sound",
+        position = entry.center,
+        volume_modifier = 0.9
+      })
+    end
+  elseif ratio >= CONFIG.warning_reset_ratio then
+    entry.orange_warned = false
+  end
 
   local center = entry.center
   local asteroids = surface.find_entities_filtered({

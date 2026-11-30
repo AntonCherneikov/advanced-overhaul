@@ -316,14 +316,14 @@ data:extend({
 
     energy_source = {
       type = "electric",
-      buffer_capacity = "2GJ",
+      buffer_capacity = "600MJ",
       usage_priority = "secondary-input",
-      input_flow_limit = "250MW",
+      input_flow_limit = "260MW",
       output_flow_limit = "0W",
       drain = "0W"
     },
     energy_production = "0W",
-    energy_usage = "5MW",
+    energy_usage = "10MW",
 
     picture = {
       layers = {
@@ -359,10 +359,11 @@ data:extend({
       fade_out_ticks = 20
     }
   },
-
-  -- =========================================================================
-  -- 4. PULSE-DISCHARGE ACCUMULATOR
-  -- =========================================================================
+  
+-- =========================================================================
+-- 4. PULSE-DISCHARGE ACCUMULATOR
+-- =========================================================================
+  
   {
     type = "accumulator",
     name = "pulse-discharge-accumulator",
@@ -410,24 +411,89 @@ data:extend({
             shift = util.by_pixel(36, 12)
           }
         }
+      },
+      charge_animation = {
+        layers = {
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator.png",
+            priority = "extra-high",
+            width = 512,
+            height = 512,
+            repeat_count = 24,
+            scale = 0.3125,
+            shift = util.by_pixel(0, -12)
+          },
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-shadow.png",
+            priority = "extra-high",
+            width = 512,
+            height = 512,
+            repeat_count = 24,
+            scale = 0.3,
+            draw_as_shadow = true,
+            shift = util.by_pixel(36, 12)
+          },
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-charge.png",
+            priority = "extra-high",
+            width = 512,
+            height = 512,
+            frame_count = 24,
+            line_length = 6,
+            scale = 0.3125,
+            animation_speed = 0.5,
+            draw_as_glow = true,
+            blend_mode = "additive",
+            shift = util.by_pixel(0, -12)
+          }
+        }
+      },
+      charge_light = {
+        intensity = 0.35,
+        size = 10,
+        color = {r = 1.0, g = 0.95, b = 0.85}
+      },
+      discharge_animation = {
+        layers = {
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator.png",
+            priority = "extra-high",
+            width = 512,
+            height = 512,
+            repeat_count = 24,
+            scale = 0.3125,
+            shift = util.by_pixel(0, -12)
+          },
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-shadow.png",
+            priority = "extra-high",
+            width = 512,
+            height = 512,
+            repeat_count = 24,
+            scale = 0.3,
+            draw_as_shadow = true,
+            shift = util.by_pixel(36, 12)
+          },
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-discharge.png",
+            priority = "extra-high",
+            width = 512,
+            height = 512,
+            frame_count = 24,
+            line_length = 6,
+            scale = 0.3125,
+            animation_speed = 0.5,
+            draw_as_glow = true,
+            blend_mode = "additive",
+            shift = util.by_pixel(0, -12)
+          }
+        }
+      },
+      discharge_light = {
+        intensity = 0.55,
+        size = 10,
+        color = {r = 0.35, g = 0.85, b = 1.0}
       }
-      -- charge_animation = {
-        -- layers = {
-          -- {
-            -- filename = "__advanced-orbital-manufacturing__/graphics/entity/pulse-discharge-accumulator/pulse-discharge-accumulator-charge.png",
-            -- priority = "extra-high",
-            -- width = 512,
-            -- height = 512,
-            -- frame_count = 24,
-            -- line_length = 6,
-            -- scale = 0.29,
-            -- animation_speed = 0.5,
-            -- draw_as_glow = true,
-            -- -- blend_mode = "additive",
-            -- shift = util.by_pixel(0, -14)
-          -- }
-        -- }
-      -- }
     },
 
     circuit_connector = circuit_connector_definitions["accumulator"],
