@@ -263,12 +263,6 @@ data:extend({
         categories = {"arc-smelting"},
         enabled = false,
         energy_required = 4,
-        surface_conditions = {
-            {
-                property = "magnetic-field",
-                min = 10
-            }
-        },
         ingredients = {
             {type = "fluid", name = "petroleum-gas", amount = 100}
         },
@@ -287,12 +281,6 @@ data:extend({
         categories = {"arc-smelting"},
         enabled = false,
         energy_required = 4,
-        surface_conditions = {
-            {
-                property = "magnetic-field",
-                min = 10
-            }
-        },
         ingredients = {
             {type = "fluid", name = "methane", amount = 100}
         },
@@ -311,12 +299,6 @@ data:extend({
         categories = {"arc-smelting"},
         enabled = false,
         energy_required = 4,
-        surface_conditions = {
-            {
-                property = "magnetic-field",
-                min = 10
-            }
-        },
         ingredients = {
             {type = "fluid", name = "hydrogen", amount = 100}
         },

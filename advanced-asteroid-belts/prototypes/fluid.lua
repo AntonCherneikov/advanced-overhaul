@@ -95,6 +95,7 @@ data:extend({
     default_temperature = 25000,
     max_temperature = 1000000,
     heat_capacity = "10MJ",
+	fuel_value = "38MJ",
     base_color = {r = 0.25, g = 0.70, b = 1.00},
     flow_color = {r = 0.55, g = 0.88, b = 1.00},
     icon = "__advanced-asteroid-belts__/graphics/icons/ion-beam.png",

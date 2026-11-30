@@ -450,8 +450,8 @@ data:extend({
       {type = "fluid", name = "smelting-plasma", amount = 100}
     },
     results = {
-      {type = "fluid", name = "ion-beam", amount = 50},
-      {type = "fluid", name = "hydrogen", amount = 50}
+      {type = "fluid", name = "ion-beam", amount = 80},
+      {type = "fluid", name = "hydrogen", amount = 12}
     },
     main_product = "ion-beam",
     order = "d[coronal]-d[ion-beam-extraction]",
