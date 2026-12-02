@@ -214,14 +214,13 @@ data:extend({
     name = "liquid-hydrogen",
     icon = "__coriolis__/graphics/icons/liquid-hydrogen.png",
     icon_size = 256,
-    subgroup = "fluid",
+	subgroup = "coriolis-fluids",
     order = "a[fluid]-b[liquid-hydrogen]",
     default_temperature = 20,
     max_temperature = 50,
     heat_capacity = "0.1kJ",
     base_color = {r = 0.2, g = 0.5, b = 1.0, a = 1.0},
     flow_color = {r = 0.4, g = 0.7, b = 1.0, a = 1.0},
-	subgroup = "coriolis-fluids",
 	enable_barreling = false
   },
   {

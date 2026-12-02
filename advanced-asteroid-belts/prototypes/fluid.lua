@@ -9,7 +9,7 @@ data:extend({
     base_color = {r=0.6, g=0.8, b=0.7}, 
     flow_color = {r=0.6, g=0.8, b=0.7},
     order = "a[fluid]-b[molten-beryl]",
-	autobarrel = false
+	auto_barrel = false
   },
   {
     type = "fluid",
@@ -44,19 +44,7 @@ data:extend({
     flow_color = {r = 1.0, g = 0.45, b = 0.1},
 	subgroup = "fluid", 
     order = "a[fluid]-r[molten-regolith]",
-	autobarrel = false
-  },
-  {
-    type = "fluid",
-    name = "liquid-hydrogen",
-    icon = "__advanced-asteroid-belts__/graphics/icons/liquid-hydrogen.png",
-    icon_size = 256,
-    default_temperature = -253,
-    base_color = {r = 0.7, g = 0.7, b = 0.9}, 
-    flow_color = {r = 0.8, g = 0.8, b = 1.0},
-    order = "a[fluid]-h[liquid-hydrogen]",
-	fuel_value = "150kJ",
-	autobarrel = false
+	auto_barrel = false
   },
   {
     type = "fluid",

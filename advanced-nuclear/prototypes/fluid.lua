@@ -23,7 +23,7 @@ data:extend({
     icon = "__advanced-nuclear__/graphics/icons/uranium-hexafluoride.png",
     icon_size = 256, 
     icon_mipmaps = 4,
-    subgroup = "fluid",
+    subgroup = "nuclear-gases",
     order = "a[fluid]-h[uranium-hexafluoride]"
   },
 
@@ -39,8 +39,7 @@ data:extend({
     icon = "__advanced-nuclear__/graphics/icons/mineral-rich-slurry.png",
     icon_size = 256,
     subgroup = "fluid", 
-    order = "a[fluid]-a[water]-b[slurry]", -- Forces it immediately after Water
-    
+    order = "a[fluid]-a[water]-b[slurry]",
     auto_barrel = true
   }
 })
@@ -88,6 +87,7 @@ data:extend({
     default_temperature = 15,
     base_color = {r=0.1, g=1.0, b=0.3},
     flow_color = {r=0.1, g=1.0, b=0.3},
+    subgroup = "nuclear-gases",
     order = "a[fluid]-t[tritium]",
 	auto_barrel = false
   }

@@ -263,7 +263,7 @@ data:extend({
     stack_size = 20,
     weight = 5 * kg,
     -- spoil_ticks = 216000, -- 60 minutes magnetic confinement decay
-    spoil_result = "penning-trap"
+    -- spoil_result = "penning-trap"
   },
   {
     type = "item",

@@ -524,17 +524,6 @@ data:extend({
   },
   {
     type = "item",
-    name = "liquid-fluoride-thorium-reactor",
-    icon = "__advanced-nuclear__/graphics/icons/lftr-icon.png",
-    icon_size = 256,
-    subgroup = "energy",
-    order = "f[nuclear-power]-b",
-    place_result = "liquid-fluoride-thorium-reactor",
-    stack_size = 10,
-    weight = 500000
-  },
-  {
-    type = "item",
     name = "industrial-dredge-pump",
     icon = "__advanced-nuclear__/graphics/entity/industrial-offshore-dredge/industrial-offshore-dredge-icon.png",
     icon_size = 64, icon_mipmaps = 4,

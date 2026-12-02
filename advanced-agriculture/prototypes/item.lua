@@ -2,7 +2,7 @@ local util = require("util")
 local space_age_item_sounds = require("__space-age__.prototypes.item_sounds")
 
 -- ============================================================================
--- 1. VANILLA OVERRIDES 
+-- 1. VANILLA OVERRIDES
 -- ============================================================================
 local wild_slipstack = data.raw["tree"]["slipstack"] or data.raw["plant"]["slipstack"]
 if wild_slipstack and wild_slipstack.minable then
@@ -28,16 +28,15 @@ end
 local bio_exo_item = table.deepcopy(data.raw["item"]["exoskeleton-equipment"])
 bio_exo_item.name = "biomechanical-exoskeleton-equipment"
 bio_exo_item.place_as_equipment_result = "biomechanical-exoskeleton-equipment"
-bio_exo_item.order = "g[movement]-a[biomechanical-exoskeleton-equipment]"
 bio_exo_item.icons = nil
 bio_exo_item.subgroup = "utility-equipment"
-bio_exo_item.order = "d[exoskeleton]-b[biomechanical-exoskeleton]" 
+bio_exo_item.order = "d[exoskeleton]-b[biomechanical-exoskeleton]"
 bio_exo_item.icon = "__advanced-agriculture__/graphics/icons/biomechanical-exoskeleton-icon.png"
 bio_exo_item.icon_size = 64
 
 local purple_cloud = table.deepcopy(data.raw["smoke-with-trigger"]["poison-cloud"])
 purple_cloud.name = "purple-plague-cloud"
-purple_cloud.action = nil 
+purple_cloud.action = nil
 local deep_purple = {r = 1, g = 0, b = 1, a = 0.8}
 if purple_cloud.animation then
   purple_cloud.animation.tint = deep_purple
@@ -46,7 +45,7 @@ if purple_cloud.animation then
   end
 end
 purple_cloud.map_color = deep_purple
-local custom_radius = 15 
+local custom_radius = 15
 purple_cloud.particle_spread = { custom_radius * 1.05, custom_radius * 0.6 * 1.05 }
 purple_cloud.particle_count = 35
 
@@ -64,7 +63,7 @@ local plague_projectile = {
           type = "create-entity",
           entity_name = "purple-plague-cloud",
           repeat_count = 5,
-          offset_deviation = {{-6, -6}, {6, 6}}, 
+          offset_deviation = {{-6, -6}, {6, 6}},
           initial_height = 0.2
         },
         {
@@ -90,11 +89,10 @@ bio_flamethrower_item.order = "b[turret]-c[biomechanical-flamethrower-turret]"
 bio_flamethrower_item.icons = nil
 bio_flamethrower_item.icon = "__advanced-agriculture__/graphics/icons/biomechanical-flamethrower-turret.png"
 bio_flamethrower_item.icon_size = 256
-bio_flamethrower_item.icon_mipmaps = 1 
-
+bio_flamethrower_item.icon_mipmaps = 1
 
 -- ============================================================================
--- 3. MAIN DATA REGISTRY (Injects everything into the engine)
+-- 2. MAIN DATA REGISTRY (Injects everything into the engine)
 -- ============================================================================
 data:extend({
   -- ---------------------------------------------------------
@@ -112,13 +110,14 @@ data:extend({
     type = "item",
     name = "silica-rich-bacteria",
     icon = "__advanced-agriculture__/graphics/icons/silicate-bacteria.png",
-    icon_size = 64, 
+    icon_size = 64,
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "a[bacteria]-a[silica-rich]",
     stack_size = 50,
+    weight = 0.5 * kg,
     spoil_ticks = 3600,
-    spoil_result = "silicate-frustule" 
+    spoil_result = "silicate-frustule"
   },
   {
     type = "item",
@@ -191,7 +190,7 @@ data:extend({
   {
     type = "item",
     name = "slipstack-polyp",
-    icon = "__advanced-agriculture__/graphics/icons/slipstack-polyp.png", 
+    icon = "__advanced-agriculture__/graphics/icons/slipstack-polyp.png",
     icon_size = 256,
     subgroup = "agriculture-processes",
     order = "c[fruits]-a[slipstack-polyp]",
@@ -206,7 +205,7 @@ data:extend({
     type = "item",
     name = "silicate-frustule",
     icon = "__advanced-agriculture__/graphics/icons/silicate-frustules.png",
-    icon_size = 64, 
+    icon_size = 64,
     icon_mipmaps = 4,
     subgroup = "agriculture-processes",
     order = "c[fruits]-b[silicate-frustule]",
@@ -216,7 +215,7 @@ data:extend({
     type = "item",
     name = "diatomaceous-earth",
     icon = "__advanced-agriculture__/graphics/icons/diatomaceous-earth.png",
-    icon_size = 256, 
+    icon_size = 256,
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "c[fruits]-c[diatomaceous-earth]",
@@ -234,7 +233,8 @@ data:extend({
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "d[containers]-a[speciman-container]",
-    stack_size = 20
+    stack_size = 20,
+    weight = 1 * kg
   },
   {
     type = "item",
@@ -245,7 +245,7 @@ data:extend({
     subgroup = "agriculture-processes",
     order = "d[containers]-b[nutrient-gel]",
     stack_size = 20,
-	weight = 2000
+    weight = 2 * kg
   },
   {
     type = "item",
@@ -257,7 +257,8 @@ data:extend({
     order = "d[containers]-c[gestational]",
     spoil_ticks = 10800,
     spoil_result = "spoiled-bioculture-container",
-    stack_size = 20
+    stack_size = 20,
+    weight = 2 * kg
   },
   {
     type = "item",
@@ -267,7 +268,8 @@ data:extend({
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "d[containers]-d[spoiled]",
-    stack_size = 20
+    stack_size = 20,
+    weight = 2 * kg
   },
   {
     type = "item",
@@ -277,7 +279,8 @@ data:extend({
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "d[containers]-e[biomass]",
-    stack_size = 20
+    stack_size = 20,
+    weight = 2 * kg
   },
   {
     type = "item",
@@ -329,7 +332,7 @@ data:extend({
                       affects_target = true,
                       show_in_tooltip = false,
                       as_enemy = true,
-                      offset_deviation = {{-1, -1}, {1, 1}},
+                      offset_deviation = {{-1, -1}, {1, 1}}
                     }
                   }
                 }
@@ -348,7 +351,7 @@ data:extend({
     type = "item",
     name = "stomper-chitin",
     icon = "__advanced-agriculture__/graphics/icons/stomper-chitin.png",
-    icon_size = 256, 
+    icon_size = 256,
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "e[intermediates]-01[stomper-chitin]",
@@ -374,7 +377,7 @@ data:extend({
     type = "item",
     name = "demineralized-chitin",
     icon = "__advanced-agriculture__/graphics/icons/demineralized-chitin.png",
-    icon_size = 256, 
+    icon_size = 256,
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "e[intermediates]-03[demineralized-chitin]",
@@ -405,16 +408,26 @@ data:extend({
     type = "item",
     name = "processed-chitin-plate",
     icon = "__advanced-agriculture__/graphics/icons/processed-chitin-plate.png",
-    icon_size = 256, 
+    icon_size = 256,
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "e[intermediates]-07[processed-chitin-plate]",
     stack_size = 100,
     weight = 2 * kg
   },
+  {
+    type = "item",
+    name = "spin-zero-diamond-substrate",
+    icon = "__advanced-agriculture__/graphics/icons/spin-zero-diamond-substrate.png",
+    icon_size = 256,
+    subgroup = "agriculture-processes",
+    order = "e[intermediates]-08[spin-zero-diamond-substrate]",
+    stack_size = 100,
+    weight = 0.5 * kg
+  },
 
   -- ---------------------------------------------------------
-  -- MACHINES, TERRAIN, AND CAPSULES
+  -- 6. MACHINES, TERRAIN, AND CAPSULES
   -- ---------------------------------------------------------
   {
     type = "item",
@@ -423,49 +436,11 @@ data:extend({
     icon_size = 64,
     icon_mipmaps = 1,
     subgroup = "production-machine",
-    order = "e[biochemical-reactor]", 
+    order = "e[biochemical-reactor]",
     place_result = "biochemical-reactor",
     stack_size = 10,
     weight = 50 * kg
   },
-  {
-    type = "capsule",
-    name = "plague-capsule",
-    icon = "__advanced-agriculture__/graphics/icons/plague-capsule.png",
-    icon_size = 256, 
-    icon_mipmaps = 1,
-    capsule_action = {
-      type = "throw",
-      attack_parameters = {
-        type = "projectile",
-        ammo_category = "capsule",
-        cooldown = 45,
-        projectile_creation_distance = 0.9,
-        range = 45, 
-        ammo_type = {
-          category = "capsule",
-          target_type = "position",
-          action = {
-            type = "direct",
-            action_delivery = {
-              type = "projectile",
-              projectile = "plague-capsule-projectile",
-              starting_speed = 0.6 
-            }
-          }
-        }
-      }
-    },
-    subgroup = "capsule",
-    order = "c[plague-capsule]",
-    stack_size = 100
-  }
-})
-
--- ============================================================================
--- BIOINCUBATOR ITEM
--- ============================================================================
-data:extend({
   {
     type = "item",
     name = "bioincubator",
@@ -475,22 +450,38 @@ data:extend({
     order = "e[bioincubator]",
     place_result = "bioincubator",
     stack_size = 100,
-	weight = 50000
-  }
-})
-
--- ============================================================================
--- SPINZERO DIAMOND WAFER ITEM
--- ============================================================================
-data:extend({
+    weight = 50 * kg
+  },
   {
-    type = "item",
-    name = "spin-zero-diamond-substrate",
-    icon = "__advanced-agriculture__/graphics/icons/spin-zero-diamond-substrate.png",
+    type = "capsule",
+    name = "plague-capsule",
+    icon = "__advanced-agriculture__/graphics/icons/plague-capsule.png",
     icon_size = 256,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-08[spin-zero-diamond-substrate]",
-    stack_size = 100,
-	weight = 500
+    icon_mipmaps = 1,
+    capsule_action = {
+      type = "throw",
+      attack_parameters = {
+        type = "projectile",
+        ammo_category = "capsule",
+        cooldown = 45,
+        projectile_creation_distance = 0.9,
+        range = 45,
+        ammo_type = {
+          category = "capsule",
+          target_type = "position",
+          action = {
+            type = "direct",
+            action_delivery = {
+              type = "projectile",
+              projectile = "plague-capsule-projectile",
+              starting_speed = 0.6
+            }
+          }
+        }
+      }
+    },
+    subgroup = "capsule",
+    order = "c[plague-capsule]",
+    stack_size = 100
   }
 })
