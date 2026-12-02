@@ -51,7 +51,7 @@ local LAVA_TILE_NAMES = {
 
 local DEMOLISHER_FILTERS = {
     {filter = "type", type = "segmented-unit"},
-    {filter = "type", type = "segmented-unit-segment"}
+    {filter = "type", type = "segment"}
 }
 
 -- ==============================================================================
@@ -59,19 +59,31 @@ local DEMOLISHER_FILTERS = {
 -- ==============================================================================
 
 local function spawn_pegmatite_patch(surface, center_pos, base_amount)
-    local radius = 4
-    for x = -radius, radius do
-        for y = -radius, radius do
-            if (x * x + y * y) <= (radius * radius) then
-                local pos = {x = center_pos.x + x, y = center_pos.y + y}
-                if surface.can_place_entity({name = "vitrified-pegmatite", position = pos}) then
-                    surface.create_entity({
-                        name = "vitrified-pegmatite",
-                        position = pos,
-                        amount = math.random(base_amount * 0.8, base_amount * 1.2)
-                    })
+    local function place_circle(origin)
+        local radius = 4
+        local placed = 0
+        for x = -radius, radius do
+            for y = -radius, radius do
+                if (x * x + y * y) <= (radius * radius) then
+                    local pos = {x = origin.x + x, y = origin.y + y}
+                    if surface.can_place_entity({name = "vitrified-pegmatite", position = pos}) then
+                        surface.create_entity({
+                            name = "vitrified-pegmatite",
+                            position = pos,
+                            amount = math.random(math.floor(base_amount * 0.8), math.floor(base_amount * 1.2))
+                        })
+                        placed = placed + 1
+                    end
                 end
             end
+        end
+        return placed
+    end
+
+    if place_circle(center_pos) == 0 then
+        local fallback = surface.find_non_colliding_position("vitrified-pegmatite", center_pos, 24, 1)
+        if fallback then
+            place_circle(fallback)
         end
     end
 end
@@ -81,11 +93,23 @@ local function register_hunter_aggro(demolisher, target, force)
     demolisher.damage(1, force, "physical", target)
 
     storage.script_demolishers = storage.script_demolishers or {}
-    storage.script_demolishers[demolisher.unit_number] = true
+    if demolisher.unit_number then
+        storage.script_demolishers[demolisher.unit_number] = true
+    end
 
+    -- Factorio 2.1: head LuaEntity and its controlling LuaSegmentedUnit have separate unit_numbers
+    local seg_unit
+    local ok_seg, su = pcall(function() return demolisher.segmented_unit end)
+    if ok_seg and su and su.valid then
+        seg_unit = su
+        storage.script_demolishers[seg_unit.unit_number] = true
+    end
+
+    local hunter_key = (seg_unit and seg_unit.unit_number) or demolisher.unit_number
     storage.active_hunters = storage.active_hunters or {}
-    storage.active_hunters[demolisher.unit_number] = {
+    storage.active_hunters[hunter_key] = {
         demolisher = demolisher,
+        head_unit_number = demolisher.unit_number,
         target = target,
         force = force
     }
@@ -379,17 +403,17 @@ local function trigger_demolisher_attack(force)
     end
 
     if #targets == 0 then return end
-    
+
     local target = targets[math.random(#targets)]
     local spawn_pos = find_fast_demolisher_spawn(surface, target.position, "medium-demolisher")
-    
+
     if spawn_pos then
         local demolisher = surface.create_entity({
             name = "medium-demolisher",
             position = spawn_pos,
             force = "enemy"
         })
-        
+
         if demolisher then
             register_hunter_aggro(demolisher, target, force)
             game.print({"message.demolisher-attack-warning"})
@@ -461,11 +485,11 @@ local function process_personal_ablative_repairs()
             local inventory = player.get_main_inventory()
             local packs_available = inventory and inventory.get_item_count(ABLATIVE_REPAIR_PACK) or 0
             local player_juice = storage.personal_repair_pools[player.index] or 0
-            
+
             if packs_available > 0 or player_juice > 0 then
                 for _, equipment in pairs(character.grid.equipment) do
                     if equipment.name == "personal-ablative-armor" and equipment.shield < equipment.max_shield then
-                        
+
                         local missing_shield = equipment.max_shield - equipment.shield
                         local pack_value = ABLATIVE_HEAL_AMOUNT
                         if player.force.technologies["ablative-armor-optimization"] and player.force.technologies["ablative-armor-optimization"].researched then
@@ -484,7 +508,7 @@ local function process_personal_ablative_repairs()
                             local heal_applied = math.min(target_heal, player_juice)
                             equipment.shield = equipment.shield + heal_applied
                             player_juice = player_juice - heal_applied
-                            
+
                             player.play_sound({path = "ablative-armor-repair-sound", volume = 0.8})
                             player.create_local_flying_text({
                                 text = "+" .. math.floor(heal_applied) .. " Ablative Integrity",
@@ -492,10 +516,10 @@ local function process_personal_ablative_repairs()
                                 color = {r = 1, g = 0.8, b = 0}
                             })
                         end
-                        break 
+                        break
                     end
                 end
-                
+
                 storage.personal_repair_pools[player.index] = player_juice
             end
         end
@@ -509,11 +533,11 @@ local function process_bay_ablative_repairs(event)
         local platform = surface.platform
         if platform then
             local is_parked = (platform.speed == 0)
-            
+
             if is_parked or (event.tick % ABLATIVE_TRANSIT_TICK_RATE == 0) then
                 local bays = surface.find_entities_filtered({name = "spaceship-repair-bay"})
                 if #bays > 0 then
-                    
+
                     local damaged_walls = {}
                     local all_walls = surface.find_entities_filtered({name = ABLATIVE_WALL_NAME})
                     for i = 1, #all_walls do
@@ -522,7 +546,7 @@ local function process_bay_ablative_repairs(event)
                             damaged_walls[#damaged_walls + 1] = wall
                         end
                     end
-                    
+
                     if #damaged_walls > 0 then
                         for i = 1, #bays do
                             local bay = bays[i]
@@ -532,19 +556,19 @@ local function process_bay_ablative_repairs(event)
                                 local inv = bay.get_inventory(defines.inventory.roboport_material)
                                 local packs_available = inv and inv.valid and inv.get_item_count(ABLATIVE_REPAIR_PACK) or 0
                                 local bay_juice = storage.bay_repair_pools[bay.unit_number] or 0
-                                
+
                                 if packs_available > 0 or bay_juice > 0 then
-                                    local force = bay.force 
+                                    local force = bay.force
                                     local max_repairs = 1
                                     local pack_value = ABLATIVE_HEAL_AMOUNT
-                                    
+
                                     if force then
                                         if force.technologies["ablative-armor-deployment-2"] and force.technologies["ablative-armor-deployment-2"].researched then
                                             max_repairs = 10
                                         elseif force.technologies["ablative-armor-deployment-1"] and force.technologies["ablative-armor-deployment-1"].researched then
                                             max_repairs = 4
                                         end
-                                        
+
                                         if force.technologies["ablative-armor-optimization"] and force.technologies["ablative-armor-optimization"].researched then
                                             pack_value = pack_value * 2
                                         end
@@ -552,58 +576,58 @@ local function process_bay_ablative_repairs(event)
 
                                     local repairs_this_tick = 0
                                     local bay_pos = bay.position
-                                    
+
                                     for j = 1, #damaged_walls do
                                         local wall = damaged_walls[j]
-                                        if math.abs(wall.position.x - bay_pos.x) <= ABLATIVE_REPAIR_PORT_RANGE and 
+                                        if math.abs(wall.position.x - bay_pos.x) <= ABLATIVE_REPAIR_PORT_RANGE and
                                            math.abs(wall.position.y - bay_pos.y) <= ABLATIVE_REPAIR_PORT_RANGE then
-                                           
+
                                             local max_hp = wall.max_health or 1450
                                             local missing_hp = max_hp - wall.health
-                                            
+
                                             if missing_hp > 0 then
                                                 local target_heal = math.min(missing_hp, pack_value)
-                                                
+
                                                 if bay_juice < target_heal and packs_available > 0 then
                                                     inv.remove({name = ABLATIVE_REPAIR_PACK, count = 1})
                                                     packs_available = packs_available - 1
                                                     bay_juice = bay_juice + pack_value
                                                 end
-                                                
+
                                                 if bay_juice > 0 then
                                                     local heal_applied = math.min(target_heal, bay_juice)
-                                                    
+
                                                     wall.health = wall.health + heal_applied
                                                     bay_juice = bay_juice - heal_applied
-                                                    
+
                                                     repairs_this_tick = repairs_this_tick + 1
-                                                    
+
                                                     local float_y_offset = -0.5 - (repairs_this_tick * 0.3)
-                                                    
+
                                                     rendering.draw_text({
                                                         text = "+" .. math.floor(heal_applied),
                                                         surface = surface,
                                                         target = wall,
                                                         target_offset = {0, float_y_offset},
-                                                        color = {r = 0.2, g = 1.0, b = 0.2}, 
-                                                        time_to_live = 60, 
+                                                        color = {r = 0.2, g = 1.0, b = 0.2},
+                                                        time_to_live = 60,
                                                         alignment = "center"
                                                     })
 
                                                     surface.play_sound({
-                                                        path = "ablative-armor-repair-sound", 
-                                                        position = wall.position, 
+                                                        path = "ablative-armor-repair-sound",
+                                                        position = wall.position,
                                                         volume = 0.8
                                                     })
                                                 end
                                             end
-                                            
+
                                             if repairs_this_tick >= max_repairs then
                                                 break
                                             end
                                         end
                                     end
-                                    
+
                                     storage.bay_repair_pools[bay.unit_number] = bay_juice
                                 end
                             end
@@ -616,7 +640,7 @@ local function process_bay_ablative_repairs(event)
 end
 
 -- ==============================================================================
--- 4. EVENT HANDLERS (ON TICK / ON DAMAGE / ON DEATH)
+-- 4. EVENT HANDLERS (ON TICK / ON DEATH)
 -- ==============================================================================
 
 -- Keep long-distance demolishers locked onto their targets until they die
@@ -640,11 +664,11 @@ script.on_nth_tick(AGGRESSION_CHECK_INTERVAL, function(event)
                     pegmatite_total = pegmatite_total + item_stats.get_input_count("vitrified-pegmatite")
                 end
             end
-            
+
             if not storage.pegmatite_baseline[force.name] then
                 storage.pegmatite_baseline[force.name] = pegmatite_total
             end
-            
+
             if (pegmatite_total - storage.pegmatite_baseline[force.name]) >= PEGMATITE_AGGRESSION_THRESHOLD then
                 storage.pegmatite_baseline[force.name] = pegmatite_total
                 trigger_demolisher_attack(force)
@@ -661,12 +685,12 @@ script.on_nth_tick(AGGRESSION_CHECK_INTERVAL, function(event)
                 local steam_stored = 0
                 local fluid_containers = vulcanus.find_entities_filtered({
                     name = {
-                        "sic-high-pressure-storage-tank", 
+                        "sic-high-pressure-storage-tank",
                         "sic-advanced-industrial-storage-tank"
                     },
                     force = force
                 })
-                
+
                 for i = 1, #fluid_containers do
                     local contents = fluid_containers[i].get_fluid_contents()
                     if contents["supercritical-steam"] then
@@ -676,7 +700,7 @@ script.on_nth_tick(AGGRESSION_CHECK_INTERVAL, function(event)
                         end
                     end
                 end
-                
+
                 if steam_stored >= STEAM_AGGRESSION_THRESHOLD then
                     if trigger_steam_demolisher_attack(force) then
                         storage.steam_cooldowns[force.name] = event.tick
@@ -693,84 +717,172 @@ end
 
 script.on_nth_tick(ABLATIVE_ORBIT_TICK_RATE, process_bay_ablative_repairs)
 
-script.on_event(defines.events.on_entity_damaged, function(event)
-    local entity = event.entity
-    if not entity or not entity.valid then return end
-    
-    local is_fatal = (event.final_health and event.final_health <= 0) or (entity.health <= 0)
-    if not is_fatal then return end
+local function handle_demolisher_death(surface, position, name, unit_number, killer_force)
+    if not surface or not surface.valid or not position then return end
 
-    local ent_type = entity.type
-    local name = entity.name
-
-    if ent_type == "segmented-unit" then
-        storage.script_demolishers = storage.script_demolishers or {}
-        if storage.active_hunters then
-            storage.active_hunters[entity.unit_number] = nil
+    storage.script_demolishers = storage.script_demolishers or {}
+    if unit_number and storage.active_hunters then
+        local hunter = storage.active_hunters[unit_number]
+        if hunter and hunter.head_unit_number then
+            storage.script_demolishers[hunter.head_unit_number] = nil
         end
-        
-        if storage.script_demolishers[entity.unit_number] then
-            storage.script_demolishers[entity.unit_number] = nil
-        else
-            local ore_amount = 1500
-            if name:find("medium") then ore_amount = 3000
-            elseif name:find("big") then ore_amount = 9000
-            elseif name:find("behemoth") then ore_amount = 18000 end
-            
-            spawn_pegmatite_patch(entity.surface, entity.position, ore_amount)
-            
-            local force = event.force
-            if force and force.technologies["advanced-metallurgy-tech"] then
-                if not force.technologies["advanced-metallurgy-tech"].enabled then
-                    force.technologies["advanced-metallurgy-tech"].enabled = true
-                    game.print({"message.tech-unlocked"})
-                end
-            else
-                for _, f in pairs(game.forces) do
-                    if f.technologies["advanced-metallurgy-tech"] and not f.technologies["advanced-metallurgy-tech"].enabled then
-                        f.technologies["advanced-metallurgy-tech"].enabled = true
-                        game.print({"message.tech-unlocked"})
-                    end
-                end
-            end
-            game.print({"message.demolisher-crystallized"})
-        end
+        storage.active_hunters[unit_number] = nil
+    end
 
-        entity.destroy()
+    -- Skip pegmatite drops for script-spawned punishment waves
+    if unit_number and storage.script_demolishers[unit_number] then
+        storage.script_demolishers[unit_number] = nil
         return
     end
 
-    if ent_type == "segmented-unit-segment" then
-        entity.destroy()
-    end
-end, DEMOLISHER_FILTERS)
+    local ore_amount = 1500
+    if name:find("medium") then ore_amount = 3000
+    elseif name:find("big") then ore_amount = 9000
+    elseif name:find("behemoth") then ore_amount = 18000 end
 
-script.on_event(defines.events.on_entity_died, function(event)
-    if event.corpses then
-        for _, corpse in pairs(event.corpses) do
-            if corpse and corpse.valid then
-                corpse.destroy()
+    spawn_pegmatite_patch(surface, position, ore_amount)
+
+    if killer_force and killer_force.valid and killer_force.technologies["advanced-metallurgy-tech"] then
+        if not killer_force.technologies["advanced-metallurgy-tech"].enabled then
+            killer_force.technologies["advanced-metallurgy-tech"].enabled = true
+            game.print({"message.tech-unlocked"})
+        end
+    else
+        for _, f in pairs(game.forces) do
+            if f.technologies["advanced-metallurgy-tech"] and not f.technologies["advanced-metallurgy-tech"].enabled then
+                f.technologies["advanced-metallurgy-tech"].enabled = true
+                game.print({"message.tech-unlocked"})
             end
         end
     end
-end, DEMOLISHER_FILTERS)
+
+    game.print({"message.demolisher-crystallized"})
+end
+
+if defines.events.on_segmented_unit_died then
+    -- Factorio 2.1+: dedicated segmented-unit death event (catches both head and segment kills)
+    script.on_event(defines.events.on_segmented_unit_died, function(event)
+        local unit = event.segmented_unit
+        if not unit or not unit.valid then return end
+
+        local unit_id = unit.unit_number
+        local was_script_spawn = false
+
+        -- 1. Check and clean up explicit script-spawn tags (including paired head-entity IDs)
+        if storage.active_hunters and storage.active_hunters[unit_id] then
+            local head_id = storage.active_hunters[unit_id].head_unit_number
+            if head_id and storage.script_demolishers then
+                storage.script_demolishers[head_id] = nil
+            end
+            storage.active_hunters[unit_id] = nil
+            was_script_spawn = true
+        end
+
+        if storage.script_demolishers and storage.script_demolishers[unit_id] then
+            storage.script_demolishers[unit_id] = nil
+            was_script_spawn = true
+        end
+
+        if was_script_spawn then return end
+
+        -- 2. Native Factorio 2.1 guard: only exploration-based demolishers guard a LuaTerritory.
+        --    Steam/pegmatite punishment spawns (including ones alive before this patch) have territory == nil.
+        local ok_terr, terr = pcall(function() return unit.territory end)
+        if ok_terr and (not terr or not terr.valid) then
+            return
+        end
+
+        local head_pos
+        local ok_nodes, nodes = pcall(function() return unit.get_body_nodes() end)
+        if ok_nodes and nodes and nodes[1] then
+            head_pos = nodes[1]
+        else
+            local ok_pos, pos = pcall(function() return unit.position end)
+            if ok_pos and pos then head_pos = pos end
+        end
+
+        local proto_name = ""
+        local ok_proto, pname = pcall(function() return unit.prototype and unit.prototype.name end)
+        if ok_proto and pname then
+            proto_name = pname
+        else
+            local ok_name, uname = pcall(function() return unit.name end)
+            if ok_name and uname then proto_name = uname end
+        end
+
+        handle_demolisher_death(unit.surface, head_pos, proto_name, unit_id, event.force)
+    end)
+
+    if defines.events.on_post_segmented_unit_died then
+        script.on_event(defines.events.on_post_segmented_unit_died, function(event)
+            if not event.segments then return end
+            for _, seg in pairs(event.segments) do
+                if type(seg) == "table" then
+                    if seg.corpses then
+                        for _, corpse in pairs(seg.corpses) do
+                            if corpse and corpse.valid then corpse.destroy() end
+                        end
+                    elseif seg.corpse and seg.corpse.valid then
+                        seg.corpse.destroy()
+                    end
+                end
+            end
+        end)
+    end
+else
+    -- Factorio 2.0 fallback: on_entity_died fires for the head even when a body segment takes the killing blow
+    script.on_event(defines.events.on_entity_died, function(event)
+        local entity = event.entity
+        if entity and entity.valid and entity.type == "segmented-unit" then
+            handle_demolisher_death(entity.surface, entity.position, entity.name, entity.unit_number, event.force)
+        end
+    end, DEMOLISHER_FILTERS)
+
+    if defines.events.on_post_entity_died then
+        script.on_event(defines.events.on_post_entity_died, function(event)
+            if event.corpses then
+                for _, corpse in pairs(event.corpses) do
+                    if corpse and corpse.valid then
+                        corpse.destroy()
+                    end
+                end
+            end
+        end, DEMOLISHER_FILTERS)
+    end
+end
 
 -- ==============================================================================
--- Zero-UPS Pipe Meltdown Intercept (Dynamic Fluid Check)
+-- Zero-UPS Pipe Meltdown Intercept (Filtered Events & Filtered Neighbor Scan)
 -- ==============================================================================
-local VANILLA_PIPES = {
-    ["pipe"] = true,
-    ["pipe-to-ground"] = true,
-    ["storage-tank"] = true
-    --["pump"] = true 
+local VANILLA_PIPE_NAMES = {
+    "pipe",
+    "pipe-to-ground",
+    "storage-tank"
+    --"pump"
 }
 
-local DANGEROUS_SOURCES = {
-    ["geothermal-reactor"] = true,
-    ["sic-high-pressure-pipe"] = true,
-    ["sic-high-pressure-underground-pipe"] = true,
-    ["sic-high-pressure-storage-tank"] = true
+local DANGEROUS_SOURCE_NAMES = {
+    "geothermal-reactor",
+    "sic-high-pressure-pipe",
+    "sic-high-pressure-underground-pipe",
+    "sic-high-pressure-storage-tank"
 }
+
+local VANILLA_PIPES = {}
+local DANGEROUS_SOURCES = {}
+local MELTDOWN_EVENT_FILTERS = {}
+
+for i = 1, #VANILLA_PIPE_NAMES do
+    local name = VANILLA_PIPE_NAMES[i]
+    VANILLA_PIPES[name] = true
+    MELTDOWN_EVENT_FILTERS[#MELTDOWN_EVENT_FILTERS + 1] = {filter = "name", name = name}
+end
+
+for i = 1, #DANGEROUS_SOURCE_NAMES do
+    local name = DANGEROUS_SOURCE_NAMES[i]
+    DANGEROUS_SOURCES[name] = true
+    MELTDOWN_EVENT_FILTERS[#MELTDOWN_EVENT_FILTERS + 1] = {filter = "name", name = name}
+end
 
 local DANGEROUS_FLUIDS = {
     ["supercritical-steam"] = true,
@@ -782,34 +894,34 @@ local DANGEROUS_FLUIDS = {
 
 local function trigger_meltdown(surface, position, offending_entity)
     surface.create_entity{name = "massive-explosion", position = position}
-    
+
     for i = 1, 40 do
         surface.create_trivial_smoke({
-            name = "turbine-smoke", 
+            name = "turbine-smoke",
             position = {
-                position.x + (math.random() * 6 - 3), 
+                position.x + (math.random() * 6 - 3),
                 position.y + (math.random() * 6 - 3)
             }
         })
     end
-    
+
     local blast_area = {{position.x - 3, position.y - 3}, {position.x + 3, position.y + 3}}
     local victims = surface.find_entities(blast_area)
-    
+
     for i = 1, #victims do
         local victim = victims[i]
         if victim.valid and victim.health then
             victim.damage(200, "enemy", "explosion")
         end
     end
-    
+
     if offending_entity and offending_entity.valid then
         offending_entity.destroy()
     end
 end
 
 local function on_entity_built(event)
-    local entity = event.entity or event.created_entity
+    local entity = event.entity or event.created_entity or event.destination
     if not entity or not entity.valid then return end
 
     local is_vanilla = VANILLA_PIPES[entity.name]
@@ -829,24 +941,23 @@ local function on_entity_built(event)
 
     local box = entity.bounding_box
     local search_area = {
-        {box.left_top.x - 0.5, box.left_top.y - 0.5}, 
+        {box.left_top.x - 0.5, box.left_top.y - 0.5},
         {box.right_bottom.x + 0.5, box.right_bottom.y + 0.5}
     }
-    
-    local neighbors = entity.surface.find_entities_filtered{area = search_area}
 
-    for i = 1, #neighbors do
-        local neighbor = neighbors[i]
-        if neighbor.valid and neighbor.unit_number ~= entity.unit_number then
-            
-            if is_vanilla and DANGEROUS_SOURCES[neighbor.name] then
-                trigger_meltdown(entity.surface, entity.position, entity)
-                return 
-                
-            elseif is_dangerous and VANILLA_PIPES[neighbor.name] then
-                trigger_meltdown(neighbor.surface, neighbor.position, neighbor)
-                return
-            end
+    local target_names = is_vanilla and DANGEROUS_SOURCE_NAMES or VANILLA_PIPE_NAMES
+    local neighbors = entity.surface.find_entities_filtered({
+        area = search_area,
+        name = target_names,
+        limit = 1
+    })
+
+    local neighbor = neighbors[1]
+    if neighbor and neighbor.valid and neighbor.unit_number ~= entity.unit_number then
+        if is_vanilla then
+            trigger_meltdown(entity.surface, entity.position, entity)
+        else
+            trigger_meltdown(neighbor.surface, neighbor.position, neighbor)
         end
     end
 end
@@ -854,12 +965,14 @@ end
 local build_events = {
     defines.events.on_built_entity,
     defines.events.on_robot_built_entity,
+    defines.events.on_space_platform_built_entity,
     defines.events.script_raised_built,
-    defines.events.script_raised_revive
+    defines.events.script_raised_revive,
+    defines.events.on_entity_cloned
 }
 
-for _, e in ipairs(build_events) do
-    script.on_event(e, on_entity_built)
+for i = 1, #build_events do
+    script.on_event(build_events[i], on_entity_built, MELTDOWN_EVENT_FILTERS)
 end
 
 -- ==============================================================================
@@ -867,14 +980,14 @@ end
 -- ==============================================================================
 commands.add_command("spawn_worm", "Manually trigger a demolisher attack. Usage: /spawn_worm [steam/pegmatite]", function(command)
     local player = game.get_player(command.player_index)
-    
+
     if not player or not player.admin then
         if player then player.print("Only admins can use this command.") end
         return
     end
-    
+
     local target_type = command.parameter
-    
+
     if target_type == "steam" then
         if trigger_steam_demolisher_attack then
             trigger_steam_demolisher_attack(player.force)
