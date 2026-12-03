@@ -132,6 +132,17 @@ data:extend({
   },
   {
     type = "item",
+    name = "core-extractor",
+    icon = "__advanced-metallurgy__/graphics/icons/core-extractor.png",
+    icon_size = 640,
+    subgroup = "extraction-machine",
+    order = "a[items]-d[core-extractor]",
+    place_result = "core-extractor",
+    stack_size = 5,
+    weight = 1000000
+  },
+  {
+    type = "item",
     name = "silicon-carbide",
     icon = graphics .. "/icons/silicon-carbide.png",
     icon_size = 64,

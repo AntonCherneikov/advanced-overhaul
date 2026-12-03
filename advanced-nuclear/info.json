@@ -1,13 +1,17 @@
 {
   "name": "advanced-nuclear",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "title": "Advanced Nuclear",
   "author": "EquinoxIsWin",
   "factorio_version": "2.1",
   "dependencies": [
-    "base >= 2.0.0", 
-    "space-age", 
-    "? plutonium-energy"
+    "base >= 2.1",
+    "space-age",
+    "? plutonium-energy",
+    "~ advanced-metallurgy",
+    "~ advanced-cryogenics",
+    "~ advanced-electromagnetism",
+    "~ advanced-asteroid-belts"
   ],
   "description": "Overhauls nuclear power to include physical mining, yellowcake processing, fuel assembly, and deadly waste management."
 }

@@ -1,14 +1,15 @@
 {
   "name": "advanced-metallurgy",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "title": "Advanced Metallurgy",
   "author": "EquinoxIsWin",
   "factorio_version": "2.1",
   "dependencies": [
-    "base",
+    "base >= 2.1",
     "space-age",
     "advanced-nuclear",
-    "advanced-industrial-storage-tank"
+    "advanced-industrial-storage-tank",
+    "~ advanced-agriculture"
   ],
-  "description": "Demolishers are the mobile furnaces of Vulcanus.  Vitrified pegmatite is left behind in their remains, which you may mine with a core extractor to create molten silicon and glass locally.  Molten silicon and glass are used to create intermediates that are utilized in geothermal reactors and turbo belts.  WARNING: Excessive vitrified pegmatite extraction attracts large demolishers to the surface, as does excessive generation of supercritical steam.  Thank you Snouz for the integration of your hull mod, and Osmo for the wonderful graphics!!  Blackheart has a number of fantastic entites, the geothermal reactor is topnotch and very appreciated!"
+  "description": "Demolishers are the mobile furnaces of Vulcanus.  Vitrified pegmatite is left behind in their remains, which you may mine with a core extractor to create molten silicon and glass locally.  Molten silicon and glass are used to create intermediates that are utilized in geothermal reactors and turbo belts.  WARNING: Excessive vitrified pegmatite extraction attracts large demolishers to the surface, as does excessive generation of supercritical steam.  Thank you Snouz for the integration of your hull mod, and Osmo for the wonderful graphics!!  Blackheart has a number of fantastic entities, the geothermal reactor is topnotch and very appreciated!"
 }

@@ -16,7 +16,7 @@ data:extend({
   {
     type = "recipe",
     name = "advanced-fuel-refinery",
-    enabled = true,
+    enabled = false,
     energy_required = 5,
     ingredients = {
       {type = "item", name = "steel-plate", amount = 10},

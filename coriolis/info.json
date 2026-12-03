@@ -1,9 +1,17 @@
 {
   "name": "coriolis",
-  "version": "1.0.4",
-  "title": "Advanced Asteroid Belts",
+  "version": "1.0.5",
+  "title": "Coriolis",
   "author": "EquinoxIsWin",
-  "factorio_version": "2.1", 
-  "dependencies": ["base >= 2.1","space-age","advanced-nuclear","? advanced-electromagnetism"],
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1",
+    "space-age",
+    "advanced-nuclear",
+    "advanced-metallurgy",
+    "advanced-electromagnetism",
+    "~ advanced-cryogenics",
+    "~ advanced-asteroid-belts"
+  ],
   "description": "Introduces a new planet, Coriolis, around which many moons orbit."
 }

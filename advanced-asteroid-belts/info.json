@@ -1,17 +1,19 @@
 {
   "name": "advanced-asteroid-belts",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "title": "Advanced Asteroid Belts",
   "author": "EquinoxIsWin",
-  "factorio_version": "2.1", 
+  "factorio_version": "2.1",
   "dependencies": [
-	"base >= 2.1",
-	"space-age",
-	"advanced-nuclear",
-	"advanced-industrial-storage-tank",
-	"coriolis",
-	"advanced-electromagnetism",
-	"advanced-cryogenics"
-		  ],
+    "base >= 2.1",
+    "space-age",
+    "advanced-nuclear",
+    "advanced-industrial-storage-tank",
+    "advanced-metallurgy",
+    "advanced-agriculture",
+    "advanced-electromagnetism",
+    "coriolis",
+    "advanced-cryogenics"
+  ],
   "description": "Introduces new distinct asteroid belts to the solar system, featuring exotic Iridium and Beryllium harvesting via Space Platforms."
 }

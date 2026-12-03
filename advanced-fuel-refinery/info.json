@@ -1,14 +1,17 @@
 {
   "name": "advanced-fuel-refinery",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "title": "Advanced Fuel Refinery",
   "author": "EquinoxIsWin",
   "factorio_version": "2.1",
   "dependencies": [
-    "base",
+    "base >= 2.1",
     "space-age",
     "advanced-nuclear",
-    "coriolis"
+    "advanced-metallurgy",
+    "advanced-electromagnetism",
+    "coriolis",
+    "advanced-asteroid-belts"
   ],
-  "description": "Adds a large 5x5 industrial fuel refinery for processing thruster fuels and oxidizers on various gravity wells.."
+  "description": "Adds a large 5x5 industrial fuel refinery for processing thruster fuels and oxidizers on various gravity wells."
 }

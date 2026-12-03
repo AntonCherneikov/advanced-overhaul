@@ -44,7 +44,25 @@ data:extend({
     },
     allow_productivity = true
   },
-
+  -- ==========================================================================
+  -- CORE EXTRACTOR
+  -- ==========================================================================
+  {
+    type = "recipe",
+    name = "core-extractor",
+    enabled = false,
+    energy_required = 45,
+    ingredients = {
+      {type = "item", name = "silicon-carbide", amount = 80},
+      {type = "item", name = "processing-unit", amount = 60},
+      {type = "item", name = "electric-engine-unit", amount = 40},
+      {type = "item", name = "industrial-ceramic-gear", amount = 20},
+      {type = "item", name = "tungsten-plate", amount = 200}
+    },
+    results = {
+      {type = "item", name = "core-extractor", amount = 1}
+    }
+  },
   -- ==========================================================================
   -- 2. ARC SMELTING (Arc Furnace)
   -- ==========================================================================

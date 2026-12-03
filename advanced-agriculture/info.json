@@ -1,9 +1,16 @@
 {
   "name": "advanced-agriculture",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "title": "Advanced Agriculture",
   "author": "EquinoxIsWin",
-  "factorio_version": "2.1", 
-  "dependencies": ["base >= 2.1","space-age","advanced-nuclear","advanced-industrial-storage-tank"],
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1",
+    "space-age",
+    "advanced-nuclear",
+    "advanced-industrial-storage-tank",
+    "advanced-metallurgy",
+    "~ coriolis"
+  ],
   "description": "Biological expansion, organic logistics, and biomat networks.  Big thank you to LordMiguel for the slipstacks mod and the inspiration to modify it!"
 }
