@@ -726,23 +726,6 @@ data:extend({
         results = {
             {type = "item", name = "industrial-dredge-pump", amount = 1}
         }
-    },
-    {
-        type = "recipe",
-        name = "liquid-fluoride-thorium-reactor",
-        enabled = false,
-        energy_required = 30,
-        ingredients = {
-            {type = "item", name = "refined-concrete", amount = 1000},
-            {type = "item", name = "steel-plate", amount = 200},
-            {type = "item", name = "tungsten-plate", amount = 100},
-            {type = "item", name = "processing-unit", amount = 50},
-            {type = "item", name = "storage-tank", amount = 5},
-            {type = "item", name = "low-density-structure", amount = 100}
-        },
-        results = {
-            {type = "item", name = "liquid-fluoride-thorium-reactor", amount = 1}
-        }
     }
 })
 
@@ -801,7 +784,7 @@ data:extend({
     icon_mipmaps = 4,
     
     subgroup = "fluid-recipes",
-    order = "z[condense-steam]",
+    order = "z[condense-steam]-a[steam]",
     hide_from_player_crafting = true 
   },
     {
@@ -822,7 +805,7 @@ data:extend({
     icon_mipmaps = 4,
     
     subgroup = "fluid-recipes",
-    order = "z[condense-steam]",
+    order = "z[condense-steam]-b[low-pressure-steam]",
     hide_from_player_crafting = true 
   }
 })

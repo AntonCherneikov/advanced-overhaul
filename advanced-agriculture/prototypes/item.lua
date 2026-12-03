@@ -2,6 +2,24 @@ local util = require("util")
 local space_age_item_sounds = require("__space-age__.prototypes.item_sounds")
 
 -- ============================================================================
+-- 0. CUSTOM SUBGROUPS
+-- ============================================================================
+data:extend({
+  {
+    type = "item-subgroup",
+    name = "aa-bio-containers",
+    group = "intermediate-products",
+    order = "m-b[aa-bio-containers]"
+  },
+  {
+    type = "item-subgroup",
+    name = "aa-bio-materials",
+    group = "intermediate-products",
+    order = "m-c[aa-bio-materials]"
+  }
+})
+
+-- ============================================================================
 -- 1. VANILLA OVERRIDES
 -- ============================================================================
 local wild_slipstack = data.raw["tree"]["slipstack"] or data.raw["plant"]["slipstack"]
@@ -15,14 +33,14 @@ end
 -- Override vanilla items to fit perfectly into your new visual sequence
 local carbon_fiber = data.raw["item"]["carbon-fiber"]
 if carbon_fiber then
-  carbon_fiber.subgroup = "agriculture-processes"
-  carbon_fiber.order = "e[intermediates]-08[carbon-fiber]"
+  carbon_fiber.subgroup = "aa-bio-materials"
+  carbon_fiber.order = "a[bio-materials]-07[carbon-fiber]"
 end
 
 local pentapod_egg = data.raw["item"]["pentapod-egg"]
 if pentapod_egg then
-  pentapod_egg.subgroup = "agriculture-processes"
-  pentapod_egg.order = "e[intermediates]-09[pentapod-egg]"
+  pentapod_egg.subgroup = "aa-bio-materials"
+  pentapod_egg.order = "a[bio-materials]-08[pentapod-egg]"
 end
 
 local bio_exo_item = table.deepcopy(data.raw["item"]["exoskeleton-equipment"])
@@ -85,7 +103,7 @@ local plague_projectile = {
 local bio_flamethrower_item = table.deepcopy(data.raw["item"]["flamethrower-turret"])
 bio_flamethrower_item.name = "biomechanical-flamethrower-turret"
 bio_flamethrower_item.place_result = "biomechanical-flamethrower-turret"
-bio_flamethrower_item.order = "b[turret]-c[biomechanical-flamethrower-turret]"
+bio_flamethrower_item.order = "b[turret]-d[biomechanical-flamethrower-turret]"
 bio_flamethrower_item.icons = nil
 bio_flamethrower_item.icon = "__advanced-agriculture__/graphics/icons/biomechanical-flamethrower-turret.png"
 bio_flamethrower_item.icon_size = 256
@@ -209,7 +227,8 @@ data:extend({
     icon_mipmaps = 4,
     subgroup = "agriculture-processes",
     order = "c[fruits]-b[silicate-frustule]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -219,7 +238,8 @@ data:extend({
     icon_mipmaps = 1,
     subgroup = "agriculture-processes",
     order = "c[fruits]-c[diatomaceous-earth]",
-    stack_size = 200
+    stack_size = 200,
+    weight = 0.5 * kg,
   },
 
   -- ---------------------------------------------------------
@@ -231,8 +251,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/speciman-container.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-a[speciman-container]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-01[speciman-container]",
     stack_size = 20,
     weight = 1 * kg
   },
@@ -242,8 +262,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/nutrient-gel-container.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-b[nutrient-gel]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-02[nutrient-gel]",
     stack_size = 20,
     weight = 2 * kg
   },
@@ -253,8 +273,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/gestational-bioculture-container.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-c[gestational]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-03[gestational]",
     spoil_ticks = 10800,
     spoil_result = "spoiled-bioculture-container",
     stack_size = 20,
@@ -266,8 +286,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/spoiled-bioculture-container.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-d[spoiled]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-04[spoiled]",
     stack_size = 20,
     weight = 2 * kg
   },
@@ -277,8 +297,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/biomass-container.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-e[biomass]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-05[biomass]",
     stack_size = 20,
     weight = 2 * kg
   },
@@ -288,11 +308,12 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/pentapod-egg-speciman-container.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-f[pentapod-egg]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-06[pentapod-egg]",
     spoil_ticks = 72000,
     spoil_result = "wriggler-speciman-container",
-    stack_size = 20
+    stack_size = 20,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -300,9 +321,10 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/wriggler-speciman-container.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-g[wriggler]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-07[wriggler]",
     stack_size = 20,
+    weight = 2 * kg,
     spoil_ticks = 10800,
     spoil_to_trigger_result = {
       items_per_trigger = 1,
@@ -353,8 +375,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/stomper-chitin.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-01[stomper-chitin]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-01[stomper-chitin]",
     stack_size = 50,
     weight = 10 * kg,
     fuel_categories = {"chemical"},
@@ -366,8 +388,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/crushed-chitin.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-02[crushed-chitin]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-02[crushed-chitin]",
     stack_size = 200,
     fuel_categories = {"chemical"},
     fuel_value = "2MJ",
@@ -379,9 +401,10 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/demineralized-chitin.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-03[demineralized-chitin]",
-    stack_size = 50
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-03[demineralized-chitin]",
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -389,8 +412,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/braided-carbon-tube.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-05[braided-carbon-tube]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-05[braided-carbon-tube]",
     stack_size = 100,
     weight = 1 * kg
   },
@@ -400,9 +423,10 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/pneumatic-artificial-muscle.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-06[pneumatic-artificial-muscle]",
-    stack_size = 50
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-06[pneumatic-artificial-muscle]",
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -410,8 +434,8 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/processed-chitin-plate.png",
     icon_size = 256,
     icon_mipmaps = 1,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-07[processed-chitin-plate]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-04[processed-chitin-plate]",
     stack_size = 100,
     weight = 2 * kg
   },
@@ -420,8 +444,8 @@ data:extend({
     name = "spin-zero-diamond-substrate",
     icon = "__advanced-agriculture__/graphics/icons/spin-zero-diamond-substrate.png",
     icon_size = 256,
-    subgroup = "agriculture-processes",
-    order = "e[intermediates]-08[spin-zero-diamond-substrate]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-09[spin-zero-diamond-substrate]",
     stack_size = 100,
     weight = 0.5 * kg
   },
@@ -436,7 +460,7 @@ data:extend({
     icon_size = 64,
     icon_mipmaps = 1,
     subgroup = "production-machine",
-    order = "e[biochemical-reactor]",
+    order = "e[bio]-b[biochemical-reactor]",
     place_result = "biochemical-reactor",
     stack_size = 10,
     weight = 50 * kg
@@ -447,9 +471,9 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/entity/bioincubator/base.png",
     icon_size = 450,
     subgroup = "production-machine",
-    order = "e[bioincubator]",
+    order = "e[bio]-c[bioincubator]",
     place_result = "bioincubator",
-    stack_size = 100,
+    stack_size = 10,
     weight = 50 * kg
   },
   {
@@ -482,6 +506,7 @@ data:extend({
     },
     subgroup = "capsule",
     order = "c[plague-capsule]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 5 * kg,
   }
 })

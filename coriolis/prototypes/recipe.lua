@@ -92,7 +92,7 @@ data:extend({
     enabled = false,
     main_product = "atmospheric-turbine",
     subgroup = "production-machine",
-    order = "g[atmospheric-turbine]",
+    order = "f[refining]-c[atmospheric-turbine]",
     ingredients = {
       {type = "item", name = "steel-plate", amount = 20},
       {type = "item", name = "electronic-circuit", amount = 15},
@@ -110,7 +110,7 @@ data:extend({
     energy_required = 5,
     main_product = "electrolysis-plant",
     subgroup = "production-machine",
-    order = "g[electrolysis-plant]",
+    order = "f[refining]-b[electrolysis-plant]",
     ingredients = {
       {type = "item", name = "steel-plate", amount = 20},
       {type = "item", name = "advanced-circuit", amount = 10},
@@ -130,7 +130,7 @@ data:extend({
     energy_required = 20,
     main_product = "quantum-stabilizer",
     subgroup = "production-machine",
-    order = "h[quantum-stabilizer]",
+    order = "h[quantum]-b[quantum-stabilizer]",
     ingredients = {
       {type = "item", name = "tungsten-plate", amount = 150},
       {type = "item", name = "silicon-carbide", amount = 250},
@@ -623,8 +623,9 @@ data:extend({
   {
     type = "recipe",
     name = "bottle-liquid-helium",
+    subgroup = "an-bottled-gases",
     categories = {"crafting-with-fluid"},
-    order = "s-a[bottled-liquid-helium]-a",
+    order = "i[coriolis]-02a[liquid-helium-fill]",
     enabled = false,
     hide_from_player_crafting = false,
     energy_required = 1,
@@ -642,8 +643,9 @@ data:extend({
   {
     type = "recipe",
     name = "empty-bottled-liquid-helium",
+    subgroup = "an-bottled-gases",
     categories = {"crafting-with-fluid"},
-    order = "s-a[bottled-liquid-helium]-b",
+    order = "i[coriolis]-02b[liquid-helium-empty]",
     enabled = false,
     hide_from_player_crafting = true,
     energy_required = 0.5,
@@ -704,7 +706,7 @@ data:extend({
     allow_productivity = false,
     main_product = "bottled-helium-3-gas",
     subgroup = "an-bottled-gases",
-    order = "h[helium]-c[bottle]",
+    order = "i[coriolis]-01a[helium-3-fill]",
     ingredients = {
       {type = "fluid", name = "helium-3-gas", amount = 100},
       {type = "item", name = "steel-gas-bottle", amount = 1}
@@ -721,8 +723,8 @@ data:extend({
     energy_required = 2,
     allow_productivity = false,
     main_product = "helium-3-gas",
-    subgroup = "nuclear-gases",
-    order = "h[helium]-d[empty-bottle]",
+    subgroup = "an-bottled-gases",
+    order = "i[coriolis]-01b[helium-3-empty]",
     ingredients = {
       {type = "item", name = "bottled-helium-3-gas", amount = 1}
     },
@@ -740,7 +742,7 @@ data:extend({
     allow_productivity = false,
     main_product = "liquid-hydrogen-steel-gas-bottle",
     subgroup = "an-bottled-gases",
-    order = "h[liquid-hydrogen]-c[bottle]",
+    order = "i[coriolis]-03a[liquid-hydrogen-fill]",
     ingredients = {
       {type = "fluid", name = "liquid-hydrogen", amount = 100},
       {type = "item", name = "steel-gas-bottle", amount = 1}
@@ -757,8 +759,8 @@ data:extend({
     energy_required = 2,
     allow_productivity = false,
     main_product = "liquid-hydrogen",
-    subgroup = "nuclear-gases",
-    order = "h[hydrogen]-d[empty-bottle]",
+    subgroup = "an-bottled-gases",
+    order = "i[coriolis]-03b[liquid-hydrogen-empty]",
     ingredients = {
       {type = "item", name = "liquid-hydrogen-steel-gas-bottle", amount = 1}
     },
@@ -776,7 +778,7 @@ data:extend({
     allow_productivity = false,
     main_product = "liquid-oxygen-steel-gas-bottle",
     subgroup = "an-bottled-gases",
-    order = "o[liquid-oxygen]-c[bottle]",
+    order = "i[coriolis]-04a[liquid-oxygen-fill]",
     ingredients = {
       {type = "fluid", name = "liquid-oxygen", amount = 100},
       {type = "item", name = "steel-gas-bottle", amount = 1}
@@ -795,8 +797,8 @@ data:extend({
     energy_required = 2,
     allow_productivity = false,
     main_product = "liquid-oxygen",
-    subgroup = "nuclear-gases",
-    order = "o[oxygen]-d[empty-bottle]",
+    subgroup = "an-bottled-gases",
+    order = "i[coriolis]-04b[liquid-oxygen-empty]",
     ingredients = {
       {type = "item", name = "liquid-oxygen-steel-gas-bottle", amount = 1}
     },
@@ -813,8 +815,8 @@ data:extend({
     hide_from_player_crafting = false,
     energy_required = 1,
     main_product = "bottled-metallic-hydrogen",
-    subgroup = "atmospheric-gases",
-    order = "s[bottling]-a[metallic-hydrogen]-a[fill]",
+    subgroup = "an-bottled-gases",
+    order = "i[coriolis]-06a[metallic-hydrogen-fill]",
     icon = "__coriolis__/graphics/icons/metallic-hydrogen-steel-gas-bottle.png",
     icon_size = 256,
     ingredients = {
@@ -834,8 +836,8 @@ data:extend({
     energy_required = 0.5,
     allow_productivity = false,
     main_product = "metallic-hydrogen",
-    subgroup = "atmospheric-gases",
-    order = "s[bottling]-a[metallic-hydrogen]-b[empty]",
+    subgroup = "an-bottled-gases",
+    order = "i[coriolis]-06b[metallic-hydrogen-empty]",
     icon = "__coriolis__/graphics/icons/empty-metallic-hydrogen-steel-gas-bottle.png",
     icon_size = 256,
     ingredients = {
@@ -854,8 +856,8 @@ data:extend({
     hide_from_player_crafting = false,
     energy_required = 1,
     main_product = "liquid-methane-steel-gas-bottle",
-    subgroup = "atmospheric-gases",
-    order = "s[bottling]-b[liquid-methane]-a[fill]",
+    subgroup = "an-bottled-gases",
+    order = "i[coriolis]-05a[liquid-methane-fill]",
     icon = "__coriolis__/graphics/icons/liquid-methane-steel-gas-bottle.png",
     icon_size = 256,
     ingredients = {
@@ -875,8 +877,8 @@ data:extend({
     energy_required = 0.5,
     allow_productivity = false,
     main_product = "liquid-methane",
-    subgroup = "atmospheric-gases",
-    order = "s[bottling]-b[liquid-methane]-b[empty]",
+    subgroup = "an-bottled-gases",
+    order = "i[coriolis]-05b[liquid-methane-empty]",
     icon = "__coriolis__/graphics/icons/empty-liquid-methane-steel-gas-bottle.png",
     icon_size = 256,
     ingredients = {

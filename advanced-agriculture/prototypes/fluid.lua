@@ -3,7 +3,7 @@ data:extend({
     type = "item-subgroup",
     name = "agriculture-fluids",
     group = "fluids",
-    order = "b"
+    order = "c[agriculture-fluids]"
   }
 })
 
@@ -19,7 +19,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/slipstack-emulsion.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-a[crude-oil]-b", 
+    order = "a[bio]-01[slipstack-emulsion]", 
     auto_barrel = true
   },
   {
@@ -32,7 +32,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/jellynut-suspension.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-a[crude-oil]-b", 
+    order = "a[bio]-02[jellynut-suspension]", 
     auto_barrel = true
   },
   {
@@ -45,7 +45,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/yumako-slurry.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-a[crude-oil]-b", 
+    order = "a[bio]-03[yumako-slurry]", 
     auto_barrel = true
   },
   {
@@ -58,7 +58,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/nutrient-gel.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-a[crude-oil]-b", 
+    order = "a[bio]-04[nutrient-gel]", 
     auto_barrel = false
   },
   {
@@ -71,7 +71,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/gestational-bioculture.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-a[crude-oil]-b",
+    order = "a[bio]-05[bioculture]",
 	fuel_value = "1000kJ",
     auto_barrel = false
   },
@@ -85,7 +85,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/spoiled-bioculture.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-a[crude-oil]-b", 
+    order = "a[bio]-06[spoiled-bioculture-gel]", 
     auto_barrel = false
   },
   {
@@ -98,7 +98,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/biomass.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-a[crude-oil]-b", 
+    order = "a[bio]-07[biomass]", 
     auto_barrel = false
   },
   {
@@ -107,7 +107,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/bio-crude-oil.png",
     icon_size = 256,
 	subgroup = "agriculture-fluids",
-    order = "a[fluid]-b[bio-crude-oil]",
+    order = "a[bio]-08[bio-crude-oil]",
     auto_barrel = true,
     default_temperature = 25,
     max_temperature = 100,

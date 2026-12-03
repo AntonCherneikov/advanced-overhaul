@@ -1,4 +1,13 @@
 data:extend({
+  {
+    type = "item-subgroup",
+    name = "an-nuclear-fluids",
+    group = "fluids",
+    order = "h1[an-nuclear-fluids]"
+  }
+})
+
+data:extend({
   -- ==============================================================================
   -- 1. FISSION & WASTE FLUIDS
   -- ==============================================================================
@@ -10,8 +19,9 @@ data:extend({
     flow_color = {r=0.1, g=0.8, b=0.1},
     icon = "__advanced-nuclear__/graphics/icons/liquid-nuclear-waste.png",
     icon_size = 64,
-    subgroup = "fluid",
-    order = "a[fluid]-g"
+    subgroup = "an-nuclear-fluids",
+    order = "a[nuclear]-01[liquid-nuclear-waste]",
+    auto_barrel = true
   },
   {
     type = "fluid",
@@ -24,7 +34,8 @@ data:extend({
     icon_size = 256, 
     icon_mipmaps = 4,
     subgroup = "nuclear-gases",
-    order = "a[fluid]-h[uranium-hexafluoride]"
+    order = "a[fluid]-h[uranium-hexafluoride]",
+    auto_barrel = false
   },
 
   -- ==============================================================================
@@ -38,8 +49,8 @@ data:extend({
     flow_color = {r=0.4, g=0.3, b=0.2},
     icon = "__advanced-nuclear__/graphics/icons/mineral-rich-slurry.png",
     icon_size = 256,
-    subgroup = "fluid", 
-    order = "a[fluid]-a[water]-b[slurry]",
+    subgroup = "an-nuclear-fluids", 
+    order = "a[nuclear]-02[mineral-rich-slurry]",
     auto_barrel = true
   }
 })
@@ -58,25 +69,27 @@ data:extend({
   {
     type = "fluid",
     name = "wood-tar",
+    subgroup = "an-nuclear-fluids",
     default_temperature = 100,
     max_temperature = 500,
     base_color = {r=0.1, g=0.1, b=0.1}, -- Thick, sticky black
     flow_color = {r=0.2, g=0.1, b=0.0}, -- Dark brown
     icon = "__advanced-nuclear__/graphics/icons/wood-tar.png",
     icon_size = 512,
-    order = "a[fluid]-h[wood-tar]",
+    order = "b[wood]-01[wood-tar]",
     auto_barrel = true
   },
   {
     type = "fluid",
     name = "syngas",
+    subgroup = "an-nuclear-fluids",
     default_temperature = 25,
     gas_temperature = 25,
     base_color = {r=0.6, g=0.4, b=0.2}, -- Smoggy brown/grey gas
     flow_color = {r=0.6, g=0.4, b=0.2},
     icon = "__advanced-nuclear__/graphics/icons/syngas.png",
     icon_size = 512,
-    order = "a[fluid]-i[syngas]",
+    order = "b[wood]-02[syngas]",
     auto_barrel = true
   },
   {

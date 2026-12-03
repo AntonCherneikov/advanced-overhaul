@@ -601,8 +601,8 @@ data:extend({
       {type = "fluid", name = "fluorine",              amount = 30, ignored_by_productivity = 30}
     },
     main_product = "unbihexium-clad-plate",
-    subgroup = "intermediate-product",
-    order = "z[unbihexium]-b[clad-plate]",
+    subgroup = "aab-exotic-materials",
+    order = "c[unbihexium]-01[unbihexium-clad-plate]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -621,8 +621,8 @@ data:extend({
       {type = "fluid", name = "fluorine",          amount = 15, ignored_by_productivity = 15}
     },
     main_product = "unbihexium-nuclei",
-    subgroup = "intermediate-product",
-    order = "z[unbihexium]-c[nuclei-isolation]",
+    subgroup = "aab-exotic-materials",
+    order = "c[unbihexium]-02[unbihexium-nuclei-isolation]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -640,8 +640,8 @@ data:extend({
       {type = "item", name = "unbihexium-penning-trap", amount = 1}
     },
     main_product = "unbihexium-penning-trap",
-    subgroup = "fulgora-processes",
-    order = "z[unbihexium]-d[nuclei-bottling]",
+    subgroup = "fulgora-plasma",
+    order = "b[traps]-05a[unbihexium-nuclei-bottling]",
     allow_productivity = false,
     auto_recycle = false
   },
@@ -659,8 +659,8 @@ data:extend({
       {type = "item",  name = "penning-trap",      amount = 1}
     },
     main_product = "unbihexium-nuclei",
-    subgroup = "fulgora-processes",
-    order = "z[unbihexium]-e[nuclei-unbottling]",
+    subgroup = "fulgora-plasma",
+    order = "b[traps]-05b[unbihexium-nuclei-unbottling]",
     allow_productivity = false,
     auto_recycle = false
   },
@@ -689,6 +689,8 @@ data:extend({
   {
     type = "recipe",
     name = "regolith-crushing",
+    order = "a[regolith]-a[regolith-crushing]",
+    subgroup = "space-platform-tiles",
     categories = {"crushing"},
     energy_required = 2,
     ingredients = {
@@ -782,8 +784,8 @@ data:extend({
     main_product = "molten-regolith",
     icon = "__advanced-asteroid-belts__/graphics/icons/arc-smelt-regolith.png",
     icon_size = 256,
-    subgroup = "fluid",
-    order = "a[fluid]-r[molten-regolith]",
+    subgroup = "aab-space-fluids",
+    order = "c[regolith]-01a[arc-smelt-regolith]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -804,8 +806,8 @@ data:extend({
     main_product = "molten-silicon",
     icon = "__advanced-asteroid-belts__/graphics/icons/molten-regolith.png",
     icon_size = 256,
-    subgroup = "fluid",
-    order = "a[fluid]-s[molten-silicon]",
+    subgroup = "aab-space-fluids",
+    order = "c[regolith]-01b[separate-molten-regolith]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -855,8 +857,8 @@ data:extend({
     main_product = "promethium-solution",
     icon = "__advanced-asteroid-belts__/graphics/icons/promethium-solution.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[promethium]-a[promethium-acid-leaching]",
+    subgroup = "aab-exotic-materials",
+    order = "a[promethium]-01b[promethium-acid-leaching]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -879,8 +881,8 @@ data:extend({
     main_product = "promethium-plate",
     icon = "__advanced-asteroid-belts__/graphics/icons/promethium-plate.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[promethium]-b[promethium-plate]",
+    subgroup = "aab-exotic-materials",
+    order = "a[promethium]-02[promethium-plate]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -901,8 +903,8 @@ data:extend({
     main_product = "diamond-grit",
     icon = "__advanced-asteroid-belts__/graphics/icons/diamond-grit.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[diamond]-a[diamond-grit]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-02[diamond-grit]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -922,8 +924,8 @@ data:extend({
       {type = "item", name = "purified-silicon-wafer", amount = 1}
     },
     main_product = "purified-silicon-wafer",
-    subgroup = "intermediate-product",
-    order = "z[diamond]-b[ion-implanted-silicon-wafer]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-02b[ion-implanted-silicon-wafer]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -944,8 +946,8 @@ data:extend({
       {type = "item", name = "spin-zero-diamond-substrate", amount = 1}
     },
     main_product = "spin-zero-diamond-substrate",
-    subgroup = "intermediate-product",
-    order = "z[diamond]-c[promethium-spin-zero-diamond-substrate]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-02c[promethium-spin-zero-diamond-substrate]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -968,8 +970,8 @@ data:extend({
     main_product = "platinum-clad-wafer",
     icon = "__advanced-asteroid-belts__/graphics/icons/platinum-clad-wafer.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[diamond]-d[platinum-clad-wafer]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-03[platinum-clad-wafer]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -990,8 +992,8 @@ data:extend({
       {type = "item", name = "holmium-etched-qubit-array",       amount = 1, independent_probability = 0.75},
 	  {type = "item", name = "platinum-clad-wafer", 			 amount = 1, independent_probability = 0.25, ignored_by_productivity = 1}    },
     main_product = "holmium-etched-qubit-array",
-    subgroup = "intermediate-product",
-    order = "z[diamond]-e[craft-platinum-holmium-etched-qubit-array]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-04[platinum-holmium-etched-qubit-array]",
     allow_productivity = true,
     auto_recycle = false
   },

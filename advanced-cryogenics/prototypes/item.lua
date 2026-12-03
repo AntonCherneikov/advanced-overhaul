@@ -3,36 +3,56 @@
 -- ==============================================================================
 local quantum_processor = data.raw.item["quantum-processor"]
 if quantum_processor then
-  quantum_processor.subgroup = "aquilo-processes"
-  quantum_processor.order = "e[intermediates]-12[quantum-processor]"
+  quantum_processor.subgroup = "intermediate-product"
+  quantum_processor.order = "b[processing-unit]-q[quantum-processor]"
 end
+
+-- ==============================================================================
+-- 1B. CUSTOM SUBGROUPS
+-- ==============================================================================
+data:extend({
+  {
+    type = "item-subgroup",
+    name = "ac-cryo-materials",
+    group = "intermediate-products",
+    order = "n-b[ac-cryo-materials]"
+  }
+})
 
 -- ==============================================================================
 -- 2. ADVANCED HEAT PIPE
 -- ==============================================================================
-local advanced_heat_pipe_item = table.deepcopy(data.raw.item["heat-pipe"])
-advanced_heat_pipe_item.name = "advanced-heat-pipe"
-advanced_heat_pipe_item.place_result = "advanced-heat-pipe"
-advanced_heat_pipe_item.order = "f[nuclear-energy]-c[advanced-heat-pipe]"
-advanced_heat_pipe_item.icons = nil
-advanced_heat_pipe_item.icon = "__advanced-cryogenics__/graphics/icons/advanced-heat-pipe.png"
-advanced_heat_pipe_item.icon_size = 128
-advanced_heat_pipe_item.icon_mipmaps = 4
+local base_heat_pipe = data.raw.item["heat-pipe"]
+local advanced_heat_pipe_item = nil
+if base_heat_pipe then
+  advanced_heat_pipe_item = table.deepcopy(base_heat_pipe)
+  advanced_heat_pipe_item.name = "advanced-heat-pipe"
+  advanced_heat_pipe_item.place_result = "advanced-heat-pipe"
+  advanced_heat_pipe_item.order = "f[nuclear-energy]-g[advanced-heat-pipe]"
+  advanced_heat_pipe_item.icons = nil
+  advanced_heat_pipe_item.icon = "__advanced-cryogenics__/graphics/icons/advanced-heat-pipe.png"
+  advanced_heat_pipe_item.icon_size = 128
+  advanced_heat_pipe_item.icon_mipmaps = 4
+  data:extend({advanced_heat_pipe_item})
+end
 
 -- ==============================================================================
 -- 3.  NANO PULSE REPAIR PACK
 -- ==============================================================================
-local nano_pulse_repair_pack = table.deepcopy(data.raw["repair-tool"]["repair-pack"])
-nano_pulse_repair_pack.name = "nano-pulse-repair-pack"
-nano_pulse_repair_pack.icon = "__advanced-cryogenics__/graphics/icons/nano-pulse-repair-pack.png"
-nano_pulse_repair_pack.icon_size = 256
-nano_pulse_repair_pack.icon_mipmaps = 1
-nano_pulse_repair_pack.subgroup = "tool"
-nano_pulse_repair_pack.order = "b[repair]-c[nano-pulse]"
-nano_pulse_repair_pack.stack_size = 100
-nano_pulse_repair_pack.weight = 5000
+local base_repair_pack = data.raw["repair-tool"]["repair-pack"]
+if base_repair_pack then
+  local nano_pulse_repair_pack = table.deepcopy(base_repair_pack)
+  nano_pulse_repair_pack.name = "nano-pulse-repair-pack"
+  nano_pulse_repair_pack.icon = "__advanced-cryogenics__/graphics/icons/nano-pulse-repair-pack.png"
+  nano_pulse_repair_pack.icon_size = 256
+  nano_pulse_repair_pack.icon_mipmaps = 1
+  nano_pulse_repair_pack.subgroup = "tool"
+  nano_pulse_repair_pack.order = "b[repair]-c[nano-pulse]"
+  nano_pulse_repair_pack.stack_size = 100
+  nano_pulse_repair_pack.weight = 5000
 
-data:extend({nano_pulse_repair_pack})
+  data:extend({nano_pulse_repair_pack})
+end
 
 -- ============================================================================
 -- NUCLEAR RAILGUN AMMO ITEM DEFINITION
@@ -78,7 +98,6 @@ end
 -- 4. UNIFIED PROTOTYPE EXTENSIONS
 -- ==============================================================================
 data:extend({
-  advanced_heat_pipe_item,
 
   -- Hardware & Quantum
   {
@@ -153,8 +172,8 @@ data:extend({
     icon = "__base__/graphics/icons/pump.png",
     icon_size = 64,
     icon_mipmaps = 4,
-    subgroup = "aquilo-processes",
-    order = "h[cryo-pipe]-c",
+    subgroup = "energy-pipe-distribution",
+    order = "b[pipe]-h[cryo-pump]",
     place_result = "cryo-pump",
     stack_size = 50,
     weight = 20000
@@ -166,8 +185,8 @@ data:extend({
     name = "cryo-chest-warm",
     icon = "__advanced-cryogenics__/graphics/icons/cryo-preservation-chest-unpowered.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "i[cryo-preservation-chest]",
+    subgroup = "storage",
+    order = "a[items]-z[cryo-chest-warm]",
     place_result = "cryo-chest-warm",
     stack_size = 50,
     weight = 20000
@@ -178,7 +197,7 @@ data:extend({
     icon = "__advanced-cryogenics__/graphics/icons/advanced-cryogenic-industrial-storage-tank-icon.png",
     icon_size = 256,
     subgroup = "storage",
-    order = "b[storage-tank]-d[advanced-cryogenic-storage-tank]",
+    order = "b[fluid]-b2[advanced-cryogenic-storage-tank]",
     place_result = "advanced-cryogenic-industrial-storage-tank",
     stack_size = 10,
     weight = 200000
@@ -190,7 +209,7 @@ data:extend({
     icon = "__advanced-cryogenics__/graphics/icons/small-cryogenic-storage-tank.png",
     icon_size = 256,
     subgroup = "storage",
-    order = "b[storage-tank]-b[small-cryogenic-storage-tank]",
+    order = "b[fluid]-b1[small-cryogenic-storage-tank]",
     place_result = "small-cryogenic-storage-tank",
     stack_size = 50,
     weight = 20000
@@ -363,8 +382,8 @@ data:extend({
     name = "magnetite",
     icon = "__advanced-cryogenics__/graphics/icons/magnetite.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[hydrothermal]-a[magnetite]",
+    subgroup = "ac-cryo-materials",
+    order = "a[hydrothermal]-01[magnetite]",
     stack_size = 50,
     weight = 4000
   },
@@ -373,8 +392,8 @@ data:extend({
     name = "trace-nickel",
     icon = "__advanced-cryogenics__/graphics/icons/nickel.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[hydrothermal]-b[trace-nickel]",
+    subgroup = "ac-cryo-materials",
+    order = "a[hydrothermal]-02[trace-nickel]",
     stack_size = 50,
     weight = 2000
   },
@@ -383,8 +402,8 @@ data:extend({
     name = "silica-precipitate",
     icon = "__advanced-cryogenics__/graphics/icons/silica-precipitate.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[slurry]-a[silica-precipitate]",
+    subgroup = "ac-cryo-materials",
+    order = "a[hydrothermal]-03[silica-precipitate]",
     stack_size = 50,
     weight = 2000
   },
@@ -393,8 +412,8 @@ data:extend({
     name = "actinide-tailings",
     icon = "__advanced-cryogenics__/graphics/icons/actinide-tailings.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[hydrothermal]-c[actinide-tailings]",
+    subgroup = "ac-cryo-materials",
+    order = "a[hydrothermal]-04[actinide-tailings]",
     stack_size = 50,
     weight = 3000
   },
@@ -403,8 +422,8 @@ data:extend({
     name = "thorium-tetrafluoride",
     icon = "__advanced-cryogenics__/graphics/icons/thorium-tetrafluoride.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[hydrothermal]-d[thorium-tetrafluoride]",
+    subgroup = "ac-cryo-materials",
+    order = "a[hydrothermal]-05[thorium-tetrafluoride]",
     stack_size = 50,
     weight = 2500
   },
@@ -413,8 +432,8 @@ data:extend({
     name = "nickel-mesh",
     icon = "__advanced-cryogenics__/graphics/icons/nickel-mesh.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[hydrothermal]-e[nickel-mesh]",
+    subgroup = "ac-cryo-materials",
+    order = "b[alloys]-01[nickel-mesh]",
     stack_size = 50,
     weight = 1000
   },
@@ -423,8 +442,8 @@ data:extend({
     name = "cryo-invar-plate",
     icon = "__advanced-cryogenics__/graphics/icons/cryo-invar-plate.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[hydrothermal]-i[invar]",
+    subgroup = "ac-cryo-materials",
+    order = "b[alloys]-02[cryo-invar-plate]",
     stack_size = 50,
     weight = 3200
   },
@@ -433,8 +452,8 @@ data:extend({
     name = "iridium-clad-plating",
     icon = "__advanced-cryogenics__/graphics/icons/iridium-clad-plating.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "e[hydrothermal]-p[plating]",
+    subgroup = "ac-cryo-materials",
+    order = "b[alloys]-03[iridium-clad-plating]",
     stack_size = 20,
     weight = 5000
   },
@@ -443,8 +462,8 @@ data:extend({
     name = "invar-accelerator-rail",
     icon = "__advanced-cryogenics__/graphics/icons/invar-accelerator-rail.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "b[railgun]-a[rail]",
+    subgroup = "ac-cryo-materials",
+    order = "b[alloys]-04[invar-accelerator-rail]",
     stack_size = 5,
     weight = 100000
   },
@@ -454,7 +473,7 @@ data:extend({
     icon = "__advanced-cryogenics__/graphics/icons/conductive-sabot.png",
     icon_size = 256,
     subgroup = "ammo", 
-    order = "g[railgun-ammo]-a[sabot]", 
+    order = "g[railgun-ammo]-b[sabot]", 
     stack_size = 100,
     weight = 1000
   },
@@ -464,27 +483,29 @@ data:extend({
     icon = "__advanced-cryogenics__/graphics/icons/iridium-clad-invar-hull.png",
     icon_size = 256,
     subgroup = "space-platform",
-    order = "i[spaceship-iridium-armor]",
+    order = "g[hull]-b[iridium-clad-invar-hull]",
     place_result = "iridium-clad-invar-hull",
-    stack_size = 50
+    stack_size = 50,
+    weight = 20 * kg,
   },
   {
     type = "item",
     name = "spaceship-repair-bay",
 	icon = "__advanced-cryogenics__/graphics/entity/repair-station/radio-station-icon-big.png",
     icon_size = 640,
-	subgroup = "space-rocket",
-    order = "c[repair-bay]",
+	subgroup = "space-platform",
+    order = "g[hull]-c[spaceship-repair-bay]",
     place_result = "spaceship-repair-bay",
-    stack_size = 10
+    stack_size = 10,
+    weight = 100 * kg,
   },
   {
     type = "item",
     name = "radiation-baffling-tile",
     icon = "__advanced-cryogenics__/graphics/icons/radiation-baffling-tile.png",
     icon_size = 256,
-    subgroup = "aquilo-processes",
-    order = "d[hydrothermal]-d[baffling]",
+    subgroup = "ac-cryo-materials",
+    order = "b[alloys]-05[radiation-baffling-tile]",
     stack_size = 50,
     weight = 3000
   },
@@ -540,7 +561,7 @@ data:extend({
     icon = "__advanced-cryogenics__/graphics/icons/liquid-fluoride-thorium-reactor.png",
     icon_size = 64,
     subgroup = "energy",
-    order = "f[nuclear-energy]-a[reactor]-b[liquid-fluoride-thorium-reactor]",
+    order = "f[nuclear-energy]-e[liquid-fluoride-thorium-reactor]",
     place_result = "liquid-fluoride-thorium-reactor",
     stack_size = 10,
     weight = 100000
@@ -553,7 +574,7 @@ data:extend({
     icon = "__advanced-cryogenics__/graphics/icons/liquid-fluoride-burner-reactor.png",
     icon_size = 64,
     subgroup = "energy",
-    order = "f[nuclear-energy]-a[reactor]-c[liquid-fluoride-burner-reactor]",
+    order = "f[nuclear-energy]-f[liquid-fluoride-burner-reactor]",
     place_result = "liquid-fluoride-burner-reactor",
     stack_size = 10,
     weight = 50000
@@ -563,6 +584,7 @@ data:extend({
 -- =============================================================================
 -- 1. MINING EXPLOSIVES PROJECTILE (2x Cliff Blast Radius + Massive Shockwave)
 -- =============================================================================
+if data.raw["projectile"]["cliff-explosives"] and data.raw["capsule"]["cliff-explosives"] then
 local mining_explosives_projectile = table.deepcopy(data.raw["projectile"]["cliff-explosives"])
 mining_explosives_projectile.name = "mining-explosives-projectile"
 mining_explosives_projectile.animation = {
@@ -657,6 +679,7 @@ data:extend({
   mining_explosives_projectile,
   mining_explosives_item
 })
+end
 
 data:extend({
   -- 1. Placeable Strip-Mining Charge Item
@@ -682,6 +705,7 @@ data:extend({
     subgroup = "terrain",
     order = "d[cliff-explosives]-d[mining-detonator-remote]",
     stack_size = 1,
+    weight = 10 * kg,
     flags = {"not-stackable"},
     select = {
       border_color = {r = 1.0, g = 0.35, b = 0.1},

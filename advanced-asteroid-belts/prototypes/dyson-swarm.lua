@@ -355,6 +355,30 @@ data:extend({
       time = 60
     }
   },
+  {
+    type = "technology",
+    name = "antimatter-catalyzed-fusion",
+    icon = "__advanced-asteroid-belts__/graphics/icons/catalyzed-fusion-power-cell.png",
+    icon_size = 256,
+    effects = {
+      { type = "unlock-recipe", recipe = "fill-catalyzed-he3-d-cell" }
+    },
+    prerequisites = {"fusion-reactor", "antiproton-confinement"},
+    unit = {
+      count = 3000,
+      ingredients = {
+        {"automation-science-pack", 1},
+        {"logistic-science-pack", 1},
+        {"chemical-science-pack", 1},
+        {"production-science-pack", 1},
+        {"utility-science-pack", 1},
+        {"space-science-pack", 1},
+        {"electromagnetic-science-pack", 1},
+        {"cryogenic-science-pack", 1}
+      },
+      time = 60
+    }
+  },
 -- ============================================================================
   -- 3D (apropos considering). DYSON SWARM RECEIVER ENTITY (9x9)
   -- ============================================================================  

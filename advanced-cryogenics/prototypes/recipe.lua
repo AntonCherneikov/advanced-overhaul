@@ -630,24 +630,6 @@ data:extend({
   -- =========================================================================
 
   -- Water Splitting: 2 H2O -> 2 H2 + O2
-  {
-    type = "recipe",
-    name = "water-electrolysis",
-    categories = {"electrolysis"},
-    subgroup = "aquilo-processes",
-    order = "a[electrolysis]-a[water]",
-    enabled = false,
-    energy_required = 4,
-    allow_productivity = false,
-    ingredients = {
-      {type = "fluid", name = "water", amount = 100}
-    },
-    results = {
-      {type = "fluid", name = "hydrogen", amount = 100},
-      {type = "fluid", name = "oxygen", amount = 50}
-    },
-    main_product = "hydrogen"
-  },
 
   -- Ammonia Cracking: 2 NH3 -> N2 + 3 H2
   {
@@ -848,7 +830,7 @@ data:extend({
     name = "craft-flinak-thorium-fuel-pellets",
     categories = {"crafting-with-fluid"},
 	subgroup = "an-thorium",
-    order = "f[thorium]-a[pellets]",
+    order = "f[thorium]-a1[flinak-pellets]",
     enabled = false,
     energy_required = 4,
     auto_recycle = false,
@@ -868,7 +850,7 @@ data:extend({
     name = "craft-flibe-thorium-fuel-pellets",
     categories = {"crafting-with-fluid"},
 	subgroup = "an-thorium",
-    order = "f[thorium]-a[pellets]",
+    order = "f[thorium]-a2[flibe-pellets]",
     enabled = false,
     energy_required = 4,
     auto_recycle = false,
@@ -987,7 +969,7 @@ data:extend({
     type = "recipe",
     name = "radiation-baffling-tile",
     categories = {"cryogenics", "crafting"},
-    subgroup = "aquilo-processes",
+    subgroup = "ac-cryo-materials",
     order = "d[hydrothermal]-c[baffling]",
     energy_required = 6,
     enabled = false,
@@ -1189,7 +1171,7 @@ data:extend({
     type = "recipe",
     name = "silica-acid-washing",
     categories = {"chemistry"},
-    subgroup = "aquilo-processes",
+    subgroup = "ac-cryo-materials",
     order = "e[slurry]-d[silica-wash]",
     enabled = false,
     energy_required = 3,
@@ -1210,43 +1192,6 @@ data:extend({
     categories = {"chemistry"},
     subgroup = "aquilo-processes",
     order = "d[waste]-c[hcl-synthesis]",
-    enabled = false,
-    energy_required = 2,
-    allow_productivity = false,
-    ingredients = {
-      {type = "fluid", name = "chlorine-gas", amount = 50},
-      {type = "fluid", name = "hydrogen",     amount = 50}
-    },
-    results = {
-      {type = "fluid", name = "hydrogen-chloride", amount = 100}
-    },
-    main_product = "hydrogen-chloride"
-  },
-  {
-    type = "recipe",
-    name = "silica-acid-washing",
-    categories = {"chemistry"},
-    subgroup = "aquilo-processes",
-    order = "d[hydrothermal]-b[silica-wash]",
-    enabled = false,
-    energy_required = 3,
-    allow_productivity = true,
-    ingredients = {
-      {type = "item",  name = "silica-precipitate", amount = 2},
-      {type = "fluid", name = "hydrogen-chloride",  amount = 20}
-    },
-    results = {
-      {type = "item",  name = "silica", amount = 4},
-      {type = "fluid", name = "water",  amount = 20}
-    },
-    main_product = "silica"
-  },
-  {
-    type = "recipe",
-    name = "hydrogen-chloride-synthesis",
-    categories = {"chemistry"},
-    subgroup = "aquilo-processes",
-    order = "c[lithium]-d[hcl-synthesis]",
     enabled = false,
     energy_required = 2,
     allow_productivity = false,
@@ -1323,6 +1268,7 @@ data:extend({
   {
     type = "recipe",
     name = "invar-accelerator-rail",
+    subgroup = "ac-cryo-materials",
     categories = {"metallurgy"},
     enabled = false,
     energy_required = 10,
@@ -1417,7 +1363,7 @@ data:extend({
     type = "recipe",
     name = "cryo-invar-plate",
     categories = {"metallurgy"},
-    subgroup = "aquilo-processes",
+    subgroup = "ac-cryo-materials",
     order = "f[armor]-a[cryo-invar]",
     enabled = false,
     energy_required = 6,
@@ -1436,7 +1382,7 @@ data:extend({
     type = "recipe",
     name = "iridium-clad-plating",
     categories = {"metallurgy"},
-    subgroup = "aquilo-processes",
+    subgroup = "ac-cryo-materials",
     order = "f[armor]-b[iridium-clad]",
     enabled = false,
     energy_required = 8,
@@ -1469,8 +1415,8 @@ data:extend({
     type = "recipe",
     name = "spaceship-repair-bay",
 	categories = {"crafting"},
-	subgroup = "space-rocket",
-    order = "c[repair-bay]",
+	subgroup = "space-platform",
+    order = "g[hull]-c[spaceship-repair-bay]",
     enabled = false, 
     energy_required = 5,
 	allow_productivity = false,
@@ -1580,7 +1526,7 @@ data:extend({
     name = "liquid-fluoride-thorium-reactor",
     categories = {"cryogenics", "crafting"},
 	subgroup = "energy",
-	order = "f[nuclear-energy]-a[reactor]-b[liquid-fluoride-thorium-reactor]",
+	order = "f[nuclear-energy]-e[liquid-fluoride-thorium-reactor]",
     enabled = false,
     energy_required = 30,
     auto_recycle = false,
@@ -1605,7 +1551,7 @@ data:extend({
     name = "liquid-fluoride-burner-reactor",
     categories = {"cryogenics", "crafting"},
     subgroup = "energy",
-    order = "f[nuclear-energy]-a[reactor]-c[liquid-fluoride-burner-reactor]",
+    order = "f[nuclear-energy]-f[liquid-fluoride-burner-reactor]",
     enabled = false,
     energy_required = 20,
     auto_recycle = false,

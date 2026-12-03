@@ -30,7 +30,8 @@ data:extend({
     icon_size = 64,
     subgroup = "an-raw-materials",
     order = "a[uranium]-a[crushed]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -39,7 +40,8 @@ data:extend({
     icon_size = 256,
     subgroup = "an-raw-materials",
     order = "a[uranium]-b[yellowcake]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -48,7 +50,8 @@ data:extend({
     icon_size = 64,
     subgroup = "an-raw-materials",
     order = "b[plutonium]-a[238]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -57,7 +60,8 @@ data:extend({
     icon_size = 64,
     subgroup = "an-raw-materials",
     order = "b[plutonium]-b[239]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -66,7 +70,8 @@ data:extend({
     icon_size = 64,
     subgroup = "an-raw-materials",
     order = "c[neptunium]-a[237]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -76,7 +81,8 @@ data:extend({
     tint = {r=0.6, g=0.2, b=0.8, a=1},
     subgroup = "an-pu238-breed",
     order = "a[neptunium-target]-a[pellet]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 500,
   },
   {
     type = "item",
@@ -86,7 +92,8 @@ data:extend({
     tint = {r=0.7, g=0.4, b=0.9, a=1},
     subgroup = "an-pu238-breed",
     order = "a[neptunium-target]-b[rod]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -96,6 +103,7 @@ data:extend({
     subgroup = "an-pu238-breed",
     order = "a[neptunium-target]-c[cell]",
     stack_size = 50,
+    weight = 2 * kg,
     fuel_categories = {"fast-neutron-fuel"},
     fuel_glow_color = {r = 0.6, g = 0.0, b = 0.8, a = 1.0},
     fuel_value = "60GJ",
@@ -108,7 +116,8 @@ data:extend({
     icon_size = 256,
     subgroup = "an-pu238-breed",
     order = "a[neptunium-target]-d[depleted]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -118,7 +127,8 @@ data:extend({
     tint = {r=0.4, g=0.8, b=0.4, a=1},
     subgroup = "an-nuclear-fuel",
     order = "a[uranium]-a[pellet]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 500,
   },
   {
     type = "item",
@@ -128,7 +138,8 @@ data:extend({
     tint = {r=0.8, g=0.8, b=0.8, a=1},
     subgroup = "an-nuclear-fuel",
     order = "a[uranium]-b[rod]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -162,7 +173,8 @@ data:extend({
     tint = {r=0, g=1, b=1, a=1},
     subgroup = "an-nuclear-fuel",
     order = "b[plutonium]-a[pellet]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 500,
   },
   {
     type = "item",
@@ -172,7 +184,8 @@ data:extend({
     tint = {r=0.5, g=0.8, b=1, a=1},
     subgroup = "an-nuclear-fuel",
     order = "c[mox]-a[pellet]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 500,
   },
   {
     type = "item",
@@ -182,7 +195,8 @@ data:extend({
     tint = {r=0.5, g=0.8, b=1, a=1},
     subgroup = "an-nuclear-fuel",
     order = "c[mox]-b[rod]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -229,7 +243,8 @@ data:extend({
     icon_size = 256,
     subgroup = "an-tritium-breed",
     order = "a[lithium-doped]-d[depleted]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -252,7 +267,8 @@ data:extend({
     icon_size = 256,
     subgroup = "an-tritium-breed",
     order = "b[lithium-mox]-d[depleted]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -322,7 +338,8 @@ data:extend({
     icon_size = 256, icon_mipmaps = 4,
     subgroup = "raw-material",
     order = "a[heavy-mineral-sand]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -341,7 +358,8 @@ data:extend({
     icon_size = 256,
     subgroup = "intermediate-product",
     order = "a[purified-silicon]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -370,7 +388,8 @@ data:extend({
     icon_size = 256, icon_mipmaps = 4,
     subgroup = "raw-material",
     order = "a[heavy-mineral-sand]-b[monazite]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -379,7 +398,8 @@ data:extend({
     icon_size = 256, icon_mipmaps = 4,
     subgroup = "raw-material",
     order = "a[heavy-mineral-sand]-c[silica]",
-    stack_size = 200
+    stack_size = 200,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -388,7 +408,8 @@ data:extend({
     icon_size = 256, icon_mipmaps = 4,
     subgroup = "raw-material",
     order = "a[heavy-mineral-sand]-d[sand]",
-    stack_size = 200
+    stack_size = 200,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -398,6 +419,7 @@ data:extend({
     subgroup = "raw-material",
     order = "a[wood]-a[seed]",
     stack_size = 50,
+    weight = 10 * kg,
     fuel_categories = {"chemical"},
     fuel_value = "1MJ" 
   },
@@ -409,6 +431,7 @@ data:extend({
     subgroup = "raw-material",
     order = "a[wood]-b[ironwood-log]",
     stack_size = 50,
+    weight = 2 * kg,
     fuel_categories = {"chemical"},
     fuel_value = "4MJ" 
   },
@@ -420,6 +443,7 @@ data:extend({
     subgroup = "raw-material",
     order = "a[wood]-c[wood-chips]",
     stack_size = 200,
+    weight = 500,
     fuel_categories = {"chemical"},
     fuel_value = "1MJ" 
   },
@@ -431,6 +455,7 @@ data:extend({
     subgroup = "intermediate-product",
     order = "a[wood]-d[lignin-briquette]",
     stack_size = 100,
+    weight = 1 * kg,
     fuel_categories = {"chemical"},
     fuel_value = "25MJ"
   },
@@ -441,7 +466,8 @@ data:extend({
     icon_size = 64,
     subgroup = "an-bottled-gases",
     order = "a[empty-bottle]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -487,7 +513,8 @@ data:extend({
     placed_as_equipment_result = "rtg-equipment",
     subgroup = "equipment",
     order = "a[energy-source]-b[rtg-equipment]",
-    stack_size = 20
+    stack_size = 20,
+    weight = 20 * kg,
   },
   {
     type = "item",
@@ -495,7 +522,7 @@ data:extend({
     icon = "__advanced-nuclear__/graphics/icons/breeder-reactor-icon.png",
     icon_size = 256,
     subgroup = "energy",
-    order = "f[nuclear-power]-b",
+    order = "f[nuclear-energy]-d[advanced-breeder-reactor]",
     place_result = "advanced-breeder-reactor",
     stack_size = 10,
     weight = 100000
@@ -517,7 +544,7 @@ data:extend({
     icon = "__advanced-nuclear__/graphics/icons/liquid-centrifuge.png",
     icon_size = 64,
     subgroup = "production-machine",
-    order = "g[liquid-centrifuge]",
+    order = "g[nuclear]-a[liquid-centrifuge]",
     place_result = "liquid-centrifuge",
     weight = 25000,
     stack_size = 20
@@ -530,50 +557,56 @@ data:extend({
     subgroup = "extraction-machine",
     order = "b[fluids]-a[offshore-pump]-b[industrial-dredge-pump]",
     place_result = "industrial-dredge-pump",
-    stack_size = 20
+    stack_size = 20,
+    weight = 50 * kg,
   },
   {
     type = "item",
     name = "nuclear-cooling-tower",
     icon = "__advanced-nuclear__/graphics/entity/nuclear-cooling-tower/cooling-tower-tech.png",
     icon_size = 256,
-    subgroup = "energy-pipe-distribution", 
-    order = "f[nuclear-energy]-c[cooling-tower]",    
+    subgroup = "energy", 
+    order = "f[nuclear-energy]-h[nuclear-cooling-tower]",    
     place_result = "nuclear-cooling-tower",
-    stack_size = 10
+    stack_size = 10,
+    weight = 100 * kg,
   }
 })
 
 -- ============================================================================
 -- THE GREENHOUSE
 -- ============================================================================
-local greenhouse_item = table.deepcopy(data.raw["item"]["assembling-machine-2"])
-greenhouse_item.name = "greenhouse"
-greenhouse_item.icon = "__advanced-nuclear__/graphics/icons/greenhouse-icon-big.png" 
-greenhouse_item.icon_size = 640
-greenhouse_item.subgroup = "production-machine"
-greenhouse_item.order = "g-a[greenhouse]"
-greenhouse_item.place_result = "greenhouse"
+local base_am2_item = data.raw["item"]["assembling-machine-2"]
+if base_am2_item then
+  local greenhouse_item = table.deepcopy(base_am2_item)
+  greenhouse_item.name = "greenhouse"
+  greenhouse_item.icon = "__advanced-nuclear__/graphics/icons/greenhouse-icon-big.png"
+  greenhouse_item.icon_size = 640
+  greenhouse_item.subgroup = "production-machine"
+  greenhouse_item.order = "e[bio]-a[greenhouse]"
+  greenhouse_item.place_result = "greenhouse"
 
-data:extend({greenhouse_item})
+  data:extend({greenhouse_item})
+end
 
 -- ============================================================================
 -- CONDENSER TURBINE
 -- ============================================================================
 
 local base_turbine_item = data.raw["item"]["steam-turbine"]
-local condenser_item = table.deepcopy(base_turbine_item)
-
-condenser_item.name = "condenser-turbine"
-condenser_item.place_result = "condenser-turbine"
-condenser_item.order = "b[steam-power]-d[condenser-turbine]"
-condenser_item.icon = nil
-condenser_item.icons = {
-  {
-    icon = base_turbine_item.icon,
-    icon_size = base_turbine_item.icon_size or 64,
-    tint = {r = 0.80, g = 0.88, b = 0.98, a = 1.0}
+if base_turbine_item then
+  local condenser_item = table.deepcopy(base_turbine_item)
+  condenser_item.name = "condenser-turbine"
+  condenser_item.place_result = "condenser-turbine"
+  condenser_item.order = "b[steam-power]-d[condenser-turbine]"
+  condenser_item.icon = nil
+  condenser_item.icons = {
+    {
+      icon = base_turbine_item.icon,
+      icon_size = base_turbine_item.icon_size or 64,
+      tint = {r = 0.80, g = 0.88, b = 0.98, a = 1.0}
+    }
   }
-}
 
-data:extend({condenser_item})
+  data:extend({condenser_item})
+end

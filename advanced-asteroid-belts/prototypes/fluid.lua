@@ -1,37 +1,49 @@
 data:extend({
   {
+    type = "item-subgroup",
+    name = "aab-space-fluids",
+    group = "fluids",
+    order = "i[aab-space-fluids]"
+  }
+})
+
+data:extend({
+  {
     type = "fluid",
     name = "molten-beryl",
+    subgroup = "aab-space-fluids",
     icon = "__advanced-asteroid-belts__/graphics/icons/molten-beryl.png",
     icon_size = 256,
     default_temperature = 1000,
     max_temperature = 1000,
     base_color = {r=0.6, g=0.8, b=0.7}, 
     flow_color = {r=0.6, g=0.8, b=0.7},
-    order = "a[fluid]-b[molten-beryl]",
+    order = "a[beryllium]-01[molten-beryl]",
 	auto_barrel = false
   },
   {
     type = "fluid",
     name = "beryllium-sulfate",
+    subgroup = "aab-space-fluids",
     icon = "__advanced-asteroid-belts__/graphics/icons/beryllium-sulfate.png",
     icon_size = 256,
     default_temperature = 25,
     max_temperature = 100,
     base_color = {r=0.7, g=0.8, b=0.3},
     flow_color = {r=0.7, g=0.8, b=0.3},
-    order = "a[fluid]-b[beryllium-sulfate]"
+    order = "a[beryllium]-02[beryllium-sulfate]"
   },
   {
     type = "fluid",
     name = "iridium-solution",
+    subgroup = "aab-space-fluids",
     icon = "__advanced-asteroid-belts__/graphics/icons/iridium-solution.png",
     icon_size = 256,
     default_temperature = 25,
     max_temperature = 100,
     base_color = {r = 0.65, g = 0.15, b = 0.05}, 
     flow_color = {r = 0.85, g = 0.25, b = 0.05},
-    order = "a[fluid]-i[iridium-solution]"
+    order = "b[iridium]-01[iridium-solution]"
   },
   {
     type = "fluid",
@@ -42,8 +54,8 @@ data:extend({
     max_temperature = 1500,
     base_color = {r = 0.9, g = 0.35, b = 0.05}, 
     flow_color = {r = 1.0, g = 0.45, b = 0.1},
-	subgroup = "fluid", 
-    order = "a[fluid]-r[molten-regolith]",
+	subgroup = "aab-space-fluids", 
+    order = "c[regolith]-01[molten-regolith]",
 	auto_barrel = false
   },
   {
@@ -133,8 +145,8 @@ data:extend({
     max_temperature = 100,
     base_color = {r = 0.25, g = 0.30, b = 0.18, a = 1.0},
     flow_color = {r = 0.65, g = 0.78, b = 0.35, a = 1.0},
-    subgroup = "fluid",
-    order = "z[unbihexium]-a[unbihexium-hexafluoride]",
+    subgroup = "aab-space-fluids",
+    order = "d[exotic]-01[unbihexium-hexafluoride]",
     auto_barrel = false
   },
   {
@@ -160,7 +172,7 @@ data:extend({
     max_temperature = 100,
     base_color = {r = 0.78, g = 0.22, b = 0.38, a = 1.0},
     flow_color = {r = 0.98, g = 0.52, b = 0.65, a = 1.0},
-    subgroup = "fluid",
-    order = "z[promethium]-a[promethium-solution]"
+    subgroup = "aab-space-fluids",
+    order = "d[exotic]-02[promethium-solution]"
   }
 })

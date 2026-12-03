@@ -116,7 +116,7 @@ data:extend({
     icon = "__advanced-orbital-manufacturing__/graphics/icons/pulse-discharge-accumulator.png",
     icon_size = 256,
     subgroup = "energy",
-    order = "e[accumulator]-c[pulse-discharge-accumulator]",
+    order = "e[accumulator]-d[pulse-discharge-accumulator]",
     inventory_move_sound = item_sounds.electric_large_inventory_move,
     pick_sound = item_sounds.electric_large_inventory_pickup,
     drop_sound = item_sounds.electric_large_inventory_move,

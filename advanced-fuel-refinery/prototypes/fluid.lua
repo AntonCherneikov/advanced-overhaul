@@ -1,5 +1,14 @@
 data:extend({
   {
+    type = "item-subgroup",
+    name = "afr-propellant-fluids",
+    group = "fluids",
+    order = "j[afr-propellant-fluids]"
+  }
+})
+
+data:extend({
+  {
     type = "fluid",
     name = "liquid-rocket-fuel",
     default_temperature = 25,
@@ -8,8 +17,8 @@ data:extend({
     flow_color = {r = 1.0, g = 0.72, b = 0.3},
     icon = "__space-age__/graphics/icons/fluid/thruster-fuel.png",
     icon_size = 64,
-    subgroup = "fluid",
-    order = "a[fluid]-g[liquid-rocket-fuel]",
+    subgroup = "afr-propellant-fluids",
+    order = "a[propellant]-01[liquid-rocket-fuel]",
     auto_barrel = false
   },
   {
@@ -21,8 +30,8 @@ data:extend({
     flow_color = {r = 1.0, g = 0.95, b = 0.4}, 
     icon = "__advanced-fuel-refinery__/graphics/icons/WO3-oxidizer.png",
     icon_size = 256, 
-    subgroup = "fluid",
-    order = "a[fluid]-w[WO3-oxidizer]",
+    subgroup = "afr-propellant-fluids",
+    order = "a[propellant]-02[WO3-oxidizer]",
     auto_barrel = false
   },
   {
@@ -35,8 +44,8 @@ data:extend({
     flow_color = {r = 0.40, g = 0.80, b = 1.00},
     icon = "__advanced-fuel-refinery__/graphics/icons/reaction-mass.png",
     icon_size = 256,
-    subgroup = "fluid",
-    order = "a[fluid]-r[reaction-mass]",
+    subgroup = "afr-propellant-fluids",
+    order = "a[propellant]-03[reaction-mass]",
     auto_barrel = false
   }
 })

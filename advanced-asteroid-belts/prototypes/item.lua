@@ -51,6 +51,12 @@ data:extend({
     order = "g-b"
   },
   {
+    type = "item-subgroup",
+    name = "aab-exotic-materials",
+    group = "intermediate-products",
+    order = "g-c"
+  },
+  {
     type = "item",
     name = "iridium-ore",
     icon = "__advanced-asteroid-belts__/graphics/icons/iridium-ore.png",
@@ -66,7 +72,8 @@ data:extend({
     },
     subgroup = "iridium-processing",
     order = "a[iridium-ore]",
-    stack_size = 40
+    stack_size = 40,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -75,7 +82,8 @@ data:extend({
     icon_size = 256,
     subgroup = "iridium-processing",
     order = "b[pgm]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -84,7 +92,8 @@ data:extend({
     icon_size = 256,
     subgroup = "iridium-processing",
     order = "d[platinum-plate]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -93,7 +102,8 @@ data:extend({
     icon_size = 256,
     subgroup = "iridium-processing",
     order = "d[palladium-plate]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -102,7 +112,8 @@ data:extend({
     icon_size = 256,
     subgroup = "iridium-processing",
     order = "c[iridium-sponge]",
-    stack_size = 200
+    stack_size = 200,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -112,7 +123,8 @@ data:extend({
     icon_mipmaps = 4,
     subgroup = "iridium-processing",
     order = "d[ingot]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -130,7 +142,8 @@ data:extend({
     },
     subgroup = "beryllium-processing",
     order = "a[beryllium-ore]",
-    stack_size = 200
+    stack_size = 200,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -139,7 +152,8 @@ data:extend({
     icon_size = 256,
     subgroup = "beryllium-processing",
     order = "b[dust]",
-    stack_size = 200
+    stack_size = 200,
+    weight = 0.5 * kg,
   },
   {
     type = "item",
@@ -148,7 +162,8 @@ data:extend({
     icon_size = 256,
     subgroup = "beryllium-processing",
     order = "c[frit]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -158,7 +173,8 @@ data:extend({
     icon_mipmaps = 4,
     subgroup = "beryllium-processing",
     order = "d[ingot]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -168,15 +184,16 @@ data:extend({
     icon_mipmaps = 4,
     subgroup = "beryllium-processing",
     order = "e[carbide]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 2 * kg,
   },
   {
 	type = "item",
 	name = "coronal-plasma-magnetic-containment-storage-full",
 	icon = "__advanced-asteroid-belts__/graphics/icons/coronal-plasma-magnetic-storage-full.png",
 	icon_size = 256,
-	subgroup = "fulgora-processes",
-	order = "c[magnetic-storage]-c[coronal-magnetic-storage-full]",
+	subgroup = "fulgora-plasma",
+	order = "a[containment]-06[coronal-plasma]",
 	stack_size = 20,
 	weight = 5 * kg,
 	spoil_ticks = 216000,
@@ -190,8 +207,8 @@ data:extend({
     name = "penning-trap",
     icon = "__advanced-asteroid-belts__/graphics/icons/penning-trap.png",
     icon_size = 256,
-    subgroup = "fulgora-processes",
-    order = "c[magnetic-storage]-x[penning-trap-empty]",
+    subgroup = "fulgora-plasma",
+    order = "b[traps]-01[penning-trap]",
     stack_size = 20,
     weight = 5 * kg
   },
@@ -200,8 +217,8 @@ data:extend({
     name = "antiproton-penning-trap",
     icon = "__advanced-asteroid-belts__/graphics/icons/antiproton-penning-trap.png",
     icon_size = 256,
-    subgroup = "fulgora-processes",
-    order = "c[magnetic-storage]-y[antiproton-penning-trap]",
+    subgroup = "fulgora-plasma",
+    order = "b[traps]-03[antiproton-penning-trap]",
     stack_size = 20,
     weight = 5 * kg,
     -- spoil_ticks = 216000, -- 60 minutes magnetic confinement decay
@@ -212,8 +229,8 @@ data:extend({
     name = "spallation-target",
     icon = "__advanced-asteroid-belts__/graphics/icons/spallation-target.png",
     icon_size = 256,
-    subgroup = "fulgora-processes",
-    order = "c[magnetic-storage]-x[spallation-target]",
+    subgroup = "fulgora-plasma",
+    order = "b[traps]-00[spallation-target]",
     stack_size = 20,
     weight = 10 * kg
   },
@@ -222,8 +239,8 @@ data:extend({
     name = "positron-penning-trap",
     icon = "__advanced-asteroid-belts__/graphics/icons/positron-penning-trap.png",
     icon_size = 256,
-    subgroup = "fulgora-processes",
-    order = "c[magnetic-storage]-z[positron-penning-trap]",
+    subgroup = "fulgora-plasma",
+    order = "b[traps]-04[positron-penning-trap]",
     stack_size = 20,
     weight = 5 * kg
     -- spoil_ticks = 216000, -- 60 minutes magnetic confinement decay
@@ -248,8 +265,8 @@ data:extend({
     name = "unbihexium-clad-plate",
     icon = "__advanced-asteroid-belts__/graphics/icons/unbihexium-clad-plate.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[unbihexium]-b[unbihexium-clad-plate]",
+    subgroup = "aab-exotic-materials",
+    order = "c[unbihexium]-01[unbihexium-clad-plate]",
     stack_size = 50,
     weight = 20 * kg -- 50 per rocket
   },
@@ -258,8 +275,8 @@ data:extend({
     name = "unbihexium-penning-trap",
     icon = "__advanced-asteroid-belts__/graphics/icons/unbihexium-penning-trap.png",
     icon_size = 256,
-    subgroup = "fulgora-processes",
-    order = "c[magnetic-storage]-z[unbihexium-penning-trap]",
+    subgroup = "fulgora-plasma",
+    order = "b[traps]-05[unbihexium-penning-trap]",
     stack_size = 20,
     weight = 5 * kg,
     -- spoil_ticks = 216000, -- 60 minutes magnetic confinement decay
@@ -286,7 +303,8 @@ data:extend({
     icon_size = 256,
     subgroup = "raw-resource",
     order = "b[regolith]-a[dust]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -295,7 +313,8 @@ data:extend({
     icon_size = 256,
     subgroup = "raw-material",
     order = "r[regolith]-a[sand]",
-    stack_size = 200
+    stack_size = 200,
+    weight = 0.5 * kg,
   },
   {
     type = "item",
@@ -305,7 +324,8 @@ data:extend({
     icon_mipmaps = 4,
     subgroup = "raw-material",
     order = "r[regolith]-b[brick]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -316,6 +336,7 @@ data:extend({
     subgroup = "terrain",
     order = "r[regolith]-c[concrete]",
     stack_size = 100,
+    weight = 1 * kg,
     place_as_tile = {
       result = "regolith-concrete",
       condition_size = 1,
@@ -331,6 +352,7 @@ data:extend({
     subgroup = "terrain",
     order = "r[regolith]-d[refined-concrete]",
     stack_size = 100,
+    weight = 1 * kg,
     place_as_tile = {
       result = "regolith-refined-concrete",
       condition_size = 1,
@@ -377,8 +399,8 @@ data:extend({
       { filename = "__advanced-asteroid-belts__/graphics/icons/promethium-shard-3.png", size = 256, scale = 0.125 },
       { filename = "__advanced-asteroid-belts__/graphics/icons/promethium-shard-4.png", size = 256, scale = 0.125 }
     },
-    subgroup = "intermediate-product",
-    order = "z[promethium]-a[promethium-shard]",
+    subgroup = "aab-exotic-materials",
+    order = "a[promethium]-01[promethium-shard]",
     stack_size = 50,
     weight = 2 * kg
   },
@@ -387,8 +409,8 @@ data:extend({
     name = "promethium-plate",
     icon = "__advanced-asteroid-belts__/graphics/icons/promethium-plate.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[promethium]-b[promethium-plate]",
+    subgroup = "aab-exotic-materials",
+    order = "a[promethium]-02[promethium-plate]",
     stack_size = 100,
     weight = 5 * kg -- 200 per rocket
   },
@@ -403,8 +425,8 @@ data:extend({
       { filename = "__advanced-asteroid-belts__/graphics/icons/diamond-shard-3.png", size = 256, scale = 0.125 },
       { filename = "__advanced-asteroid-belts__/graphics/icons/diamond-shard-4.png", size = 256, scale = 0.125 }
     },
-    subgroup = "intermediate-product",
-    order = "z[diamond]-a[diamond-shard]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-01[diamond-shard]",
     stack_size = 50,
     weight = 2 * kg -- 500 per rocket
   },
@@ -413,8 +435,8 @@ data:extend({
     name = "diamond-grit",
     icon = "__advanced-asteroid-belts__/graphics/icons/diamond-grit.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[diamond]-b[diamond-grit]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-02[diamond-grit]",
     stack_size = 100,
     weight = 1 * kg -- 1000 per rocket
   },
@@ -423,8 +445,8 @@ data:extend({
     name = "platinum-clad-wafer",
     icon = "__advanced-asteroid-belts__/graphics/icons/platinum-clad-wafer.png",
     icon_size = 256,
-    subgroup = "intermediate-product",
-    order = "z[diamond]-c[platinum-clad-wafer]",
+    subgroup = "aab-exotic-materials",
+    order = "b[diamond]-03[platinum-clad-wafer]",
     stack_size = 50,
     weight = 5 * kg -- 200 per rocket
   },

@@ -3,7 +3,7 @@ data:extend({
     type = "item-subgroup",
     name = "electromagnetism-fluids",
     group = "fluids",
-    order = "a"
+    order = "d[electromagnetism-fluids]"
   }
 })
 
@@ -22,7 +22,7 @@ data:extend({
     icon_size = 128,
     icon_mipmaps = 4,
 	subgroup = "electromagnetism-fluids",
-    order = "a[fluid]-b[plasma]",
+    order = "a[plasma]-01[raw-arc-plasma]",
 	auto_barrel = false
   },
   {
@@ -36,7 +36,7 @@ data:extend({
     icon = "__advanced-electromagnetism__/graphics/icons/effluent-pitch.png",
     icon_size = 256,
 	subgroup = "electromagnetism-fluids",
-    order = "a[fluid]-b[effluent-pitch]",
+    order = "b[byproduct]-01[effluent-pitch]",
 	auto_barrel = true
   },
   {
@@ -52,7 +52,7 @@ data:extend({
     icon_size = 128,
     icon_mipmaps = 4,
 	subgroup = "electromagnetism-fluids",
-    order = "a[fluid]-b[deposition-plasma]",
+    order = "a[plasma]-02[deposition-plasma]",
 	auto_barrel = false
   },
   {
@@ -68,7 +68,7 @@ data:extend({
     icon_size = 128,
     icon_mipmaps = 4,
 	subgroup = "electromagnetism-fluids",
-    order = "a[fluid]-b[smelting-plasma]",
+    order = "a[plasma]-03[smelting-plasma]",
 	auto_barrel = false
   }
 })

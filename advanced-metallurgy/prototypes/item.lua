@@ -9,7 +9,7 @@ local sic_tint = {r = 0.282, g = 0.330, b = 0.362, a = 1.0}
 local sic_tank_item = table.deepcopy(data.raw["item"]["storage-tank"])
 sic_tank_item.name = "sic-high-pressure-storage-tank"
 sic_tank_item.place_result = "sic-high-pressure-storage-tank"
-sic_tank_item.order = "b[fluid]-b[sic-high-pressure-storage-tank]"
+sic_tank_item.order = "b[fluid]-c1[sic-high-pressure-storage-tank]"
 
 sic_tank_item.icons = {
   { 
@@ -32,6 +32,7 @@ tungsten_magazine.icon_size = 64
 tungsten_magazine.icons = nil
 tungsten_magazine.pictures = nil
 tungsten_magazine.stack_size = 100
+tungsten_magazine.order = "a[basic-clips]-d[tungsten-carbide-rounds-magazine]"
 tungsten_magazine.weight = 500
 
 if tungsten_magazine.ammo_type and tungsten_magazine.ammo_type.action and tungsten_magazine.ammo_type.action.action_delivery and tungsten_magazine.ammo_type.action.action_delivery.target_effects then
@@ -69,6 +70,7 @@ local tungsten_shell = table.deepcopy(data.raw["ammo"]["cannon-shell"])
 tungsten_shell.name = "tungsten-carbide-cannon-shell"
 tungsten_shell.icon = graphics .. "/icons/tungsten-carbide-cannon-shell.png"
 tungsten_shell.icon_size = 64
+tungsten_shell.order = "d[cannon-shell]-c[tungsten-carbide-cannon-shell]"
 tungsten_shell.icon_mipmaps = 4
 tungsten_shell.icons = nil
 tungsten_shell.ammo_type.action.action_delivery.projectile = "tungsten-carbide-cannon-projectile"
@@ -125,7 +127,8 @@ data:extend({
     icon_size = 256,
     subgroup = "raw-resource",
     order = "c[vitrified-pegmatite]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -154,7 +157,8 @@ data:extend({
     icon_size = 256,
     subgroup = "vulcanus-processes",
     order = "c[tungsten]-b[basaltic-slag]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -183,7 +187,8 @@ data:extend({
     icon_size = 256,
     subgroup = "vulcanus-processes",
     order = "a[melting]-q[quicklime]",
-    stack_size = 50
+    stack_size = 50,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -192,7 +197,8 @@ data:extend({
     icon_size = 256,
     subgroup = "raw-resource",
     order = "c[coal]-d[dust]",
-    stack_size = 100
+    stack_size = 100,
+    weight = 1 * kg,
   },
   {
     type = "item",
@@ -219,9 +225,10 @@ data:extend({
     icon = graphics .. "/icons/geothermal-reactor-icon.png",
     icon_size = 384,
     subgroup = "energy",
-    order = "t[geothermal-reactor]",
+    order = "f[nuclear-energy]-a[geothermal-reactor]",
     place_result = "geothermal-reactor",
-    stack_size = 5
+    stack_size = 5,
+    weight = 200 * kg,
   },
   {
     type = "item",
@@ -229,9 +236,10 @@ data:extend({
     icon = graphics .. "/icons/supercrit-steam-gen.png",
     icon_size = 256,
     subgroup = "energy",
-    order = "t[geothermal-reactor]",
+    order = "f[nuclear-energy]-b[supercritical-steam-generator]",
     place_result = "supercritical-steam-generator",
-    stack_size = 20
+    stack_size = 20,
+    weight = 50 * kg,
   },
   {
     type = "item",
@@ -241,7 +249,8 @@ data:extend({
     subgroup = "smelting-machine",
     order = "e[arc-furnace]",
     place_result = "arc-furnace",
-    stack_size = 10
+    stack_size = 10,
+    weight = 100 * kg,
   },
   {
     type = "item",
@@ -250,7 +259,8 @@ data:extend({
     subgroup = "energy-pipe-distribution",
     order = "b[pipe]-d[sic-pipe]",
     place_result = "sic-high-pressure-pipe",
-    stack_size = 100
+    stack_size = 100,
+    weight = 2 * kg,
   },
   {
     type = "item",
@@ -259,7 +269,8 @@ data:extend({
     subgroup = "energy-pipe-distribution",
     order = "b[pipe]-e[sic-pipe-underground]",
     place_result = "sic-high-pressure-underground-pipe",
-    stack_size = 50
+    stack_size = 50,
+    weight = 5 * kg,
   },
   {
     type = "item",
@@ -300,12 +311,13 @@ data:extend({
     name = "spaceship-ablative-armor",
     icon = graphics .. "/icons/spaceship-ablative-armor.png",
     subgroup = "space-platform",
-    order = "g[spaceship-ablative-armor]",
+    order = "g[hull]-a[spaceship-ablative-armor]",
     inventory_move_sound = item_sounds.turret_inventory_move,
     pick_sound = item_sounds.turret_inventory_pickup,
     drop_sound = item_sounds.turret_inventory_move,
     place_result = "spaceship-ablative-armor",
     stack_size = 100,
+    icon_size = 256,
     weight = 10 * kg
   },
   {
@@ -317,7 +329,8 @@ data:extend({
     place_as_equipment_result = "personal-ablative-armor",
     subgroup = "military-equipment",
     order = "a[shield]-b[personal-ablative-armor]",
-    stack_size = 10
+    stack_size = 10,
+    weight = 20 * kg,
   }
 })
 
@@ -362,7 +375,7 @@ if data.raw["item"]["advanced-industrial-storage-tank"] then
   if sic_adv_tank_item then
     sic_adv_tank_item.name = "sic-advanced-industrial-storage-tank"
     sic_adv_tank_item.place_result = "sic-advanced-industrial-storage-tank"
-    sic_adv_tank_item.order = "b[fluid]-c[sic-advanced-industrial-storage-tank]"
+    sic_adv_tank_item.order = "b[fluid]-c2[sic-advanced-industrial-storage-tank]"
     
     sic_adv_tank_item.icons = {
       { 

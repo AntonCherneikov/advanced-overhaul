@@ -3,7 +3,7 @@ data:extend({
     type = "item-subgroup",
     name = "coriolis-fluids",
     group = "fluids",
-    order = "c"
+    order = "e[coriolis-fluids]"
   }
 })
 
@@ -97,6 +97,7 @@ data:extend({
   {
     type = "fluid",
     name = "crude-helium",
+    order = "a[fluid]-h2[crude-helium]",
     icon = "__coriolis__/graphics/icons/crude-helium.png", 
     icon_size = 256,
     default_temperature = -260,
@@ -108,6 +109,7 @@ data:extend({
   {
     type = "fluid",
     name = "trace-volatiles",
+    order = "a[fluid]-t[trace-volatiles]",
     icon = "__coriolis__/graphics/icons/trace-volatiles.png", 
     icon_size = 256,
     default_temperature = -100,
@@ -156,7 +158,7 @@ data:extend({
 	subgroup = "coriolis-fluids",
     order = "a[fluid]-o[liquid-oxygen]",
 	fuel_value = "210kJ",
-	autobarrel = false
+	auto_barrel = false
   },
   {
     type = "fluid",
@@ -207,7 +209,8 @@ data:extend({
     flow_color = {r = 0.3, g = 0.9, b = 1.0},
 	subgroup = "coriolis-fluids",
     order = "a[fluid]-m[methalox]",
-	fuel_value = "280kJ"
+	fuel_value = "280kJ",
+      auto_barrel = false
   },
   {
     type = "fluid",
@@ -221,7 +224,7 @@ data:extend({
     heat_capacity = "0.1kJ",
     base_color = {r = 0.2, g = 0.5, b = 1.0, a = 1.0},
     flow_color = {r = 0.4, g = 0.7, b = 1.0, a = 1.0},
-	enable_barreling = false
+	auto_barrel = false
   },
   {
     type = "fluid",
@@ -263,7 +266,7 @@ data:extend({
     flow_color = {r = 0.92, g = 0.94, b = 0.96, a = 1.0},
 	subgroup = "coriolis-fluids",
     order = "a[fluid]-m[metallic-hydrogen]",
-	enable_barreling = false,
+	auto_barrel = false,
 	fuel_value = "480kJ"
   }
 })

@@ -3,7 +3,7 @@ data:extend({
     type = "item-subgroup",
     name = "metallurgy-fluids",
     group = "fluids",
-    order = "a"
+    order = "b[metallurgy-fluids]"
   }
 })
 
@@ -15,6 +15,7 @@ data:extend({
   {
     type = "fluid",
     name = "molten-silicon",
+    order = "a[molten]-01[molten-silicon]",
     default_temperature = 2500,
     base_color = {r = 0.25, g = 0.0, b = 0.05},
     flow_color = {r = 0.35, g = 0.0, b = 0.10},
@@ -26,6 +27,7 @@ data:extend({
   {
     type = "fluid",
     name = "molten-glass",
+    order = "a[molten]-02[molten-glass]",
     default_temperature = 2500,
     base_color = {r=0.9, g=1.0, b=0.9},
     flow_color = {r=0.9, g=1.0, b=0.9},
@@ -37,6 +39,7 @@ data:extend({
   {
     type = "fluid",
     name = "molten-tungsten",
+    order = "a[molten]-03[molten-tungsten]",
     default_temperature = 3400,
     base_color = {r = 1.0, g = 0.85, b = 0.4}, 
     flow_color = {r = 1.0, g = 0.95, b = 0.6}, 
@@ -55,7 +58,7 @@ data:extend({
     icon = "__advanced-metallurgy__/graphics/icons/toxic-wastewater.png",
     icon_size = 512,
 	subgroup = "metallurgy-fluids",
-    order = "a[fluid]-h[toxic-wastewater]",
+    order = "b[byproduct]-01[toxic-wastewater]",
     auto_barrel = true
   },
   -- ==============================================================================
@@ -73,7 +76,7 @@ data:extend({
     icon = "__advanced-metallurgy__/graphics/icons/low-pressure-steam.png",
     icon_size = 256,
     subgroup = "metallurgy-fluids",
-    order = "a[fluid]-i[high-pressure-steam]",
+    order = "c[steam]-01[low-pressure-steam]",
     auto_barrel = false
   },
   {
@@ -88,7 +91,7 @@ data:extend({
     icon = "__advanced-metallurgy__/graphics/icons/high-pressure-steam.png",
     icon_size = 256,
     subgroup = "metallurgy-fluids",
-    order = "a[fluid]-i[high-pressure-steam]",
+    order = "c[steam]-02[high-pressure-steam]",
     auto_barrel = false
   },
   {
@@ -103,7 +106,7 @@ data:extend({
     icon = "__advanced-metallurgy__/graphics/icons/supercritical-steam.png",
     icon_size = 512,
     subgroup = "metallurgy-fluids",
-    order = "a[fluid]-j[supercritical-steam]",
+    order = "c[steam]-03[supercritical-steam]",
     auto_barrel = false
   }
 })

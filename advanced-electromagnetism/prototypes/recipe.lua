@@ -271,7 +271,7 @@ data:extend({
         },
         main_product = "raw-arc-plasma", 
         subgroup = "fulgora-plasma",
-        order = "a[raw-arc-plasma]",
+        order = "a[raw-arc-plasma]-a[surface]",
         allow_decomposition = false,
         always_show_made_in = true
     },
@@ -936,7 +936,7 @@ data:extend({
     
     main_product = "raw-arc-plasma", 
 	subgroup = "fulgora-plasma",
-	order = "a[raw-arc-plasma]",
+	order = "a[raw-arc-plasma]-b[orbit]",
     allow_decomposition = false,
     always_show_made_in = true,
     localised_name = {"recipe-name.plasma-ionization"} 

@@ -5,9 +5,10 @@ data:extend({
     icon = "__coriolis__/graphics/icons/atmospheric-turbine.png",
     icon_size = 64,
     subgroup = "production-machine",
-    order = "x[atmospheric-turbine]",
+    order = "f[refining]-c[atmospheric-turbine]",
     place_result = "atmospheric-turbine",
-    stack_size = 50
+    stack_size = 50,
+    weight = 50 * kg,
   },
   {
     type = "item",
@@ -15,9 +16,10 @@ data:extend({
     icon = "__coriolis__/graphics/icons/electroylsis-plant.png",
     icon_size = 64,
     subgroup = "production-machine",
-    order = "e[electrolysis-plant]",
+    order = "f[refining]-b[electrolysis-plant]",
     place_result = "electrolysis-plant",
-    stack_size = 50
+    stack_size = 50,
+    weight = 50 * kg,
   },
   {
     type = "item",
@@ -46,7 +48,7 @@ data:extend({
     icon = "__coriolis__/graphics/icons/helium-3-steel-gas-bottle.png",
     icon_size = 256,
     subgroup = "an-bottled-gases",
-    order = "h[helium-3-bottle]",
+    order = "i[coriolis]-01[helium-3-bottle]",
     weight = 1000,
     stack_size = 50
   },
@@ -56,7 +58,7 @@ data:extend({
     icon = "__coriolis__/graphics/icons/liquid-helium-steel-gas-bottle.png",
     icon_size = 256,
     subgroup = "an-bottled-gases",
-    order = "h[liquid-helium]",
+    order = "i[coriolis]-02[liquid-helium-bottle]",
     weight = 2000,
     stack_size = 50
   },
@@ -66,7 +68,7 @@ data:extend({
     icon = "__coriolis__/graphics/icons/quantum-stabilizer-icon.png",
     icon_size = 64,
     subgroup = "production-machine",
-    order = "g[quantum-stabilizer]",
+    order = "h[quantum]-b[quantum-stabilizer]",
     place_result = "quantum-stabilizer",
     weight = 250000,
     stack_size = 10
@@ -77,7 +79,7 @@ data:extend({
     icon = "__coriolis__/graphics/icons/metallic-hydrogen-steel-gas-bottle.png",
     icon_size = 256, 
     subgroup = "an-bottled-gases",
-    order = "m[metallic-hydrogen]",
+    order = "i[coriolis]-06[metallic-hydrogen-bottle]",
     weight = 2000,
     stack_size = 50
   },
@@ -87,7 +89,7 @@ data:extend({
     icon = "__coriolis__/graphics/icons/liquid-methane-steel-gas-bottle.png",
     icon_size = 256,
     subgroup = "an-bottled-gases",
-    order = "l[liquid-methane-bottle]",
+    order = "i[coriolis]-05[liquid-methane-bottle]",
     weight = 1000,
     stack_size = 50
   },
@@ -97,7 +99,7 @@ data:extend({
     icon = "__coriolis__/graphics/icons/liquid-oxygen-steel-gas-bottle.png",
     icon_size = 256,
     subgroup = "an-bottled-gases",
-    order = "o[liquid-oxygen-bottle]",
+    order = "i[coriolis]-04[liquid-oxygen-bottle]",
     weight = 1000,
     stack_size = 50
   },
@@ -107,7 +109,7 @@ data:extend({
     icon = "__coriolis__/graphics/icons/liquid-hydrogen-steel-gas-bottle.png",
     icon_size = 256,
     subgroup = "an-bottled-gases",
-    order = "h[liquid-hydrogen-bottle]",
+    order = "i[coriolis]-03[liquid-hydrogen-bottle]",
     weight = 1000,
     stack_size = 50
   }

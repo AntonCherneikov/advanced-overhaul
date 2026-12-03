@@ -18,7 +18,7 @@ data:extend({
       {type = "item", name = "slipstack-seed", amount = 1, independent_probability = 0.1}
     },
     subgroup = "agriculture-processes",
-    order = "a[seeds]-c[slipstack-emulsion]",
+    order = "c[emulsion]-01[slipstack-emulsion-processing]",
     main_product = "slipstack-emulsion",
     allow_productivity = true 
   },
@@ -38,7 +38,7 @@ data:extend({
       {type = "item", name = "slipstack-seed", amount_min = 10, amount_max = 18}
     },
     subgroup = "agriculture-processes",
-    order = "a[seeds]-c[slipstack-emulsion]",
+    order = "c[emulsion]-02[advanced-slipstack-emulsion-processing]",
     main_product = "slipstack-emulsion",
     allow_productivity = true 
   },
@@ -149,8 +149,8 @@ data:extend({
     energy_required = 4,
     emissions_multiplier = 4,
 	auto_recycle = false,
-    subgroup = "agriculture-processes",
-    order = "d[containers]-c[incubate-bioculture]",
+    subgroup = "aa-bio-containers",
+    order = "a[containers]-03b[bioculture]",
     ingredients = {
       {type = "item", name = "nutrient-gel-container", amount = 1},
       {type = "item", name = "spoilage", amount = 5}
@@ -448,8 +448,8 @@ data:extend({
     enabled = false,
     icon = "__advanced-agriculture__/graphics/icons/braided-carbon-tube.png",
     icon_size = 256,
-    subgroup = "agriculture-processes",
-    order = "b[agriculture]-d[bacteria]-s[silicate-bacteria-cultivation]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-05[braided-carbon-tube]",
     energy_required = 3.0,
     ingredients = {
       {type = "item", name = "carbon-fiber", amount = 2},
@@ -480,8 +480,8 @@ data:extend({
       {type = "item", name = "pneumatic-artificial-muscle", amount = 2, independent_probability = 0.8},
       {type = "item", name = "spoilage", amount = 6, independent_probability = 0.1}
     },
-    subgroup = "agriculture-processes",
-    order = "a[seeds]-c[slipstack-emulsion]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-06[pneumatic-artificial-muscle]",
     main_product = "pneumatic-artificial-muscle",
     allow_productivity = true 
   },
@@ -505,7 +505,7 @@ data:extend({
       {type = "item", name = "diatomaceous-earth", amount_min = 1, amount_max = 6, independent_probability = 0.5}
     },
     subgroup = "agriculture-processes",
-    order = "a[seeds]-c[slipstack-emulsion]",
+    order = "c[fruits]-e[crushing-silica]",
     main_product = "diatomaceous-earth", 
     allow_productivity = true 
   },
@@ -547,7 +547,7 @@ data:extend({
       {type = "item", name = "silica-rich-bacteria", amount = 1, independent_probability = 0.2}
     },
     subgroup = "agriculture-processes",
-    order = "a[seeds]-c[slipstack-emulsion]",
+    order = "a[bacteria]-a1[silicate-bacteria]",
     main_product = "silica-rich-bacteria",
     allow_productivity = true 
   },
@@ -559,7 +559,7 @@ data:extend({
     icon = "__advanced-agriculture__/graphics/icons/stone-bacteria-cultivation.png",
     icon_size = 64,
     subgroup = "agriculture-processes",
-    order = "b[agriculture]-d[bacteria]-s[silicate-bacteria-cultivation]",
+    order = "a[bacteria]-a2[silica-bacteria-cultivation]",
     energy_required = 3.0,
     emissions_multiplier = 1,
     ingredients = {
@@ -641,8 +641,8 @@ data:extend({
     results = {
       {type = "item", name = "space-platform-foundation", amount_min = 12, amount_max = 24}
     },
-    subgroup = "agriculture-processes",
-    order = "a[seeds]-c[slipstack-emulsion]",
+    subgroup = "aa-bio-materials",
+    order = "a[bio-materials]-04b[chitin-plate-space-platform]",
     main_product = "space-platform-foundation",
     allow_productivity = true 
   },

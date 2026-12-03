@@ -4,14 +4,14 @@ data:extend({
     type = "item-subgroup",
     name = "cryogenic-fluids",
     group = "fluids",
-    order = "d[cryogenic-fluids]"
+    order = "f[cryogenic-fluids]"
   },
   -- Row 2: Molten Salts & High-Temp Metallurgy (Optional separate row!)
   {
     type = "item-subgroup",
     name = "molten-salt-fluids",
     group = "fluids",
-    order = "e[molten-salt-fluids]"
+    order = "g[molten-salt-fluids]"
   }
 })
 
