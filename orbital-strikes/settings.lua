@@ -25,5 +25,12 @@ data:extend({
         minimum_value = 1,
         maximum_value = 120,
         order = "c"
+    },
+    {
+        type = "bool-setting",
+        name = "orbital-strike-pd-intercept-friendly",
+        setting_type = "runtime-global",
+        default_value = false,
+        order = "d"
     }
 })
