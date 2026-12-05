@@ -530,5 +530,177 @@ data:extend({
       idle_sound = {filename = "__base__/sound/accumulator-idle.ogg", volume = 0.35},
       max_sounds_per_prototype = 3
     }
+  },
+  -- =========================================================================
+  -- 5. PLANETARY FIELD PROJECTOR, NO-TARGET MASK & PROXY WALL SEGMENT
+  -- =========================================================================
+  {
+    type = "trigger-target-type",
+    name = "planetary-shield-no-target"
+  },
+
+  {
+    type = "electric-turret",
+    name = "planetary-field-projector",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/planetary-field-projector.png",
+    icon_size = 256,
+    flags = {"placeable-neutral", "placeable-player", "player-creation"},
+    minable = {mining_time = 0.6, result = "planetary-field-projector"},
+    max_health = 1000,
+    corpse = "big-remnants",
+    dying_explosion = "big-explosion",
+    damaged_trigger_effect = hit_effects.entity(),
+
+    -- 4x6 rectangular footprint (flips to 6x4 when rotated East/West)
+    collision_box = {{-1.8, -2.8}, {1.8, 2.8}},
+    selection_box = {{-2.0, -3.0}, {2.0, 3.0}},
+    turret_base_has_direction = true,
+    call_for_help_radius = 0,
+
+    -- No entity has this mask: turret never aims/fires, but still renders the arc preview
+    attack_target_mask = {"planetary-shield-no-target"},
+
+    surface_conditions = {
+      {
+        property = "gravity",
+        min = 3
+      }
+    },
+
+    energy_source = {
+      type = "electric",
+      usage_priority = "secondary-input",
+      buffer_capacity = "150MJ",   -- 1/4 of orbital 600 MJ buffer
+      input_flow_limit = "30MW",   -- Holds light waves; heavy waves push into orange & collapse
+      drain = "500kW"
+    },
+
+    -- Drives native directional placement & hover preview (16.5-17.5 tiles, +/-28 deg arc)
+    attack_parameters = {
+      type = "beam",
+      cooldown = 60,
+      min_range = 16.5,
+      range = 17.5,
+      turn_range = 56 / 360,
+      source_direction_count = 1,
+      ammo_category = "electric",
+      ammo_type = {
+        energy_consumption = "30J",
+        action = {
+          type = "direct",
+          action_delivery = {
+            type = "instant",
+            target_effects = {
+              type = "damage",
+              damage = {amount = 0, type = "electric"}
+            }
+          }
+        }
+      }
+    },
+
+    graphics_set = {},
+    folded_animation = {
+      north = {
+        layers = {
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/planetary-field-projector/planetary-field-projector-north.png",
+            priority = "high",
+            width = 512,
+            height = 512,
+            frame_count = 1,
+            direction_count = 1,
+            scale = 0.42,
+            shift = util.by_pixel(0, -6)
+          }
+        }
+      },
+      east = {
+        layers = {
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/planetary-field-projector/planetary-field-projector-east.png",
+            priority = "high",
+            width = 512,
+            height = 512,
+            frame_count = 1,
+            direction_count = 1,
+            scale = 0.42,
+            shift = util.by_pixel(0, -6)
+          }
+        }
+      },
+      south = {
+        layers = {
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/planetary-field-projector/planetary-field-projector-south.png",
+            priority = "high",
+            width = 512,
+            height = 512,
+            frame_count = 1,
+            direction_count = 1,
+            scale = 0.42,
+            shift = util.by_pixel(0, -6)
+          }
+        }
+      },
+      west = {
+        layers = {
+          {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/planetary-field-projector/planetary-field-projector-west.png",
+            priority = "high",
+            width = 512,
+            height = 512,
+            frame_count = 1,
+            direction_count = 1,
+            scale = 0.42,
+            shift = util.by_pixel(0, -6)
+          }
+        }
+      }
+    },
+
+    open_sound = sounds.machine_open,
+    close_sound = sounds.machine_close
+  },
+
+  -- Invisible 1x1 proxy wall segment spawned along the 17-tile curved arc
+  {
+    type = "wall",
+    name = "planetary-field-projector-segment",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/planetary-field-projector.png",
+    icon_size = 256,
+    flags = {
+      "placeable-off-grid",
+      "not-on-map",
+      "not-blueprintable",
+      "not-deconstructable",
+      "not-flammable",
+      "not-repairable",
+      "no-automated-item-removal",
+      "no-automated-item-insertion"
+    },
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    selectable_in_game = false,
+    is_military_target = true,
+    max_health = 1500,
+    collision_box = {{-0.5, -0.5}, {0.5, 0.5}},
+    selection_box = {{-0.5, -0.5}, {0.5, 0.5}},
+    damaged_trigger_effect = hit_effects.entity(),
+    -- Keep fire/light explosion immunity for friendly turrets; let enemy physical/acid drain the buffer directly
+    resistances = {
+      {type = "fire",      percent = 100},
+      {type = "explosion", percent = 20}
+    },
+    pictures = {
+      single = util.empty_sprite(),
+      straight_vertical = util.empty_sprite(),
+      straight_horizontal = util.empty_sprite(),
+      corner_right_down = util.empty_sprite(),
+      corner_left_down = util.empty_sprite(),
+      t_up = util.empty_sprite(),
+      ending_right = util.empty_sprite(),
+      ending_left = util.empty_sprite()
+    }
   }
 })

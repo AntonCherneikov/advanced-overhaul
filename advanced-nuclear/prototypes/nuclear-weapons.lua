@@ -85,9 +85,15 @@ thermo_bomb.ammo_type.action.action_delivery.projectile = "thermonuclear-rocket"
 local thermo_artillery_item = table.deepcopy(data.raw.ammo["artillery-shell"])
 thermo_artillery_item.name = "thermonuclear-artillery-shell"
 thermo_artillery_item.icons = {{icon = "__advanced-nuclear__/graphics/icons/thermonuclear-artillery-shell.png", icon_size = 256, icon_mipmaps = 4}}
-thermo_artillery_item.subgroup = "ammo"
-thermo_artillery_item.order = data.raw.ammo["artillery-shell"].order .. "-z-thermonuclear"
 thermo_artillery_item.ammo_type.action.action_delivery.projectile = "thermonuclear-artillery-projectile"
+
+if mods["advanced-artillery"] then
+  thermo_artillery_item.subgroup = "advanced-artillery-shells"
+  thermo_artillery_item.order = "z[thermonuclear]"
+else
+  thermo_artillery_item.subgroup = "ammo"
+  thermo_artillery_item.order = data.raw.ammo["artillery-shell"].order .. "-z-thermonuclear"
+end
 
 -- ==============================================================================
 -- 6. ANTIMATTER EXPLOSION, BOMB, MAIN PROJECTILE & MICRONUKE SUB-PROJECTILE

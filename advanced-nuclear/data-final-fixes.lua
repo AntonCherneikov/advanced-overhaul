@@ -279,32 +279,35 @@ replace_ingredient("atomic-bomb", "uranium-235", "uranium-fuel-pellet")
 add_ingredient("atomic-bomb", "rocket", 1)
 replace_ingredient("biolab", "uranium-235", "uranium-fuel-rod")
 
-if data.raw.recipe["uranium-rounds-magazine"] then
-    data.raw.recipe["uranium-rounds-magazine"].ingredients = {
+local u_mag = data.raw.recipe["uranium-rounds-magazine"]
+if u_mag then
+    u_mag.ingredients = {
         {type = "item", name = "piercing-rounds-magazine", amount = 20},
         {type = "item", name = "uranium-fuel-pellet", amount = 1}
     }
-    data.raw.recipe["uranium-rounds-magazine"].results = {
+    u_mag.results = {
         {type = "item", name = "uranium-rounds-magazine", amount = 20}
     }
 end
 
-if data.raw.recipe["uranium-cannon-shell"] then
-    data.raw.recipe["uranium-cannon-shell"].ingredients = {
+local u_shell = data.raw.recipe["uranium-cannon-shell"]
+if u_shell then
+    u_shell.ingredients = {
         {type = "item", name = "cannon-shell", amount = 5},
         {type = "item", name = "uranium-fuel-pellet", amount = 1}
     }
-    data.raw.recipe["uranium-cannon-shell"].results = {
+    u_shell.results = {
         {type = "item", name = "uranium-cannon-shell", amount = 5}
     }
 end
 
-if data.raw.recipe["explosive-uranium-cannon-shell"] then
-    data.raw.recipe["explosive-uranium-cannon-shell"].ingredients = {
+local exp_u_shell = data.raw.recipe["explosive-uranium-cannon-shell"]
+if exp_u_shell then
+    exp_u_shell.ingredients = {
         {type = "item", name = "explosive-cannon-shell", amount = 5},
         {type = "item", name = "uranium-fuel-pellet", amount = 1}
     }
-    data.raw.recipe["explosive-uranium-cannon-shell"].results = {
+    exp_u_shell.results = {
         {type = "item", name = "explosive-uranium-cannon-shell", amount = 5}
     }
 end

@@ -33,6 +33,16 @@ data:extend({
     flags = {"linear-magnification", "linear-minification"}
   },
   {
+    type = "sprite",
+    name = "planetary-field-projector-shield-arc",
+    filename = "__advanced-orbital-manufacturing__/graphics/entity/planetary-field-projector/field-projector-shield-arc.png",
+    priority = "extra-high-no-scale",
+    width = 1024,
+    height = 1024,
+    blend_mode = "additive-soft",
+    flags = {"linear-magnification", "linear-minification"}
+  },
+  {
     type = "sound",
     name = "field-projector-impact-sound",
     filename = snd_path .. "field-impact.ogg",

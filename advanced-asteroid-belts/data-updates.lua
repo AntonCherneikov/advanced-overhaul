@@ -4,11 +4,11 @@ local util = require("util")
 -- ==========================================
 -- GLOBAL ASTEROID TUNING KNOBS
 -- ==========================================
-local PARKED_MULT   = 1.0    -- Multiplier for all parked asteroid belts / orbits
-local TRANSIT_NERF  = 0.002  -- Deep-space stepped routes (Trojan belts, Terminus, Edge)
-local TAPER_NERF    = 0.05   -- Mid-range tapered routes (Nauvian Ring / Scoria / Coriolis)
-local MOON_HOP_NERF = 0.05   -- Short Coriolis moon hops (Aquilo, Fulgora Kessler Ring)
-
+local PARKED_MULT     = 1.0    -- Multiplier for all parked asteroid belts / orbits
+local TRANSIT_NERF    = 0.002  -- Deep-space stepped routes (Trojan belts, Terminus, Edge)
+local TAPER_NERF      = 0.05   -- Mid-range tapered routes (Nauvian Ring / Scoria / Coriolis)
+local MOON_HOP_NERF   = 0.05   -- Short Coriolis moon hops (Aquilo, Scoria)
+local SCRAP_RING_MULT = 1.0    -- Fulgora Kessler Ring (1.0 = full original density)
 -- ==========================================
 -- SPAWN HELPER FUNCTIONS
 -- ==========================================
@@ -316,11 +316,11 @@ if data.raw["space-connection"]["coriolis-fulgora"] then
             type = "entity",
             asteroid = "small-scrap-asteroid",
             spawn_points = {
-                { distance = 0.0, probability = 0.00 * MOON_HOP_NERF, speed = 0.2 },
-                { distance = 0.5, probability = 0.1 * MOON_HOP_NERF, speed = 0.2 },
-                { distance = 0.8, probability = 0.16 * MOON_HOP_NERF, speed = 0.2 },
-                { distance = 0.9, probability = 0.32 * MOON_HOP_NERF, speed = 0.2 },
-                { distance = 1.0, probability = 0.64 * MOON_HOP_NERF, speed = 0.2 }
+                { distance = 0.0, probability = 0.00 * SCRAP_RING_MULT, speed = 0.2 },
+                { distance = 0.5, probability = 0.01 * SCRAP_RING_MULT, speed = 0.2 },
+                { distance = 0.8, probability = 0.08 * SCRAP_RING_MULT, speed = 0.2 },
+                { distance = 0.9, probability = 0.15 * SCRAP_RING_MULT, speed = 0.2 },
+                { distance = 1.0, probability = 0.25 * SCRAP_RING_MULT, speed = 0.2 }
             }
         })
     end

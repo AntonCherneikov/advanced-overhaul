@@ -1,0 +1,889 @@
+local ORBITAL_NAME   = "field-projector"
+local PLANETARY_NAME = "planetary-field-projector"
+local SEGMENT_NAME   = "planetary-field-projector-segment"
+
+-- ============================================================================
+-- CONFIGURATION
+-- ============================================================================
+
+local ORBITAL_CONFIG = {
+  radius = 32,
+  impact_offset = 1.5,
+  update_interval = 4,          -- Bucketed across 4 ticks (15 checks/sec)
+  parked_interval = 45,         -- Slow scan when space platform speed == 0
+  empty_backoff = 12,           -- Skip cycles when no asteroids are nearby
+  min_active_energy = 25e6,     -- 25 MJ collapse floor
+  reboot_energy = 180e6,        -- 30% of 600 MJ to re-ignite cleanly in orange
+  reboot_cooldown = 420,        -- 7 seconds (420 ticks) lockup
+  deflect_push = 3.5,
+  ablation_damage = 800,
+  base_impact_energy = 9e6,     -- 9 MJ base drain (scales by asteroid size)
+  warning_ratio = 0.70,         -- One-shot warning alarm threshold
+  warning_reset_ratio = 0.82,   -- Hysteresis reset back in cyan
+  sound_cooldown = 8,
+  arc_cooldown = 4,
+  idle_brightness = 0.16,
+  arc_brightness = 0.80,
+  impact_brightness = 0.95,
+  show_idle_dome = true
+}
+
+local PLANETARY_CONFIG = {
+  arc_radius_px = 465,          -- Distance in px from (512, 512) center to glowing arc rim
+  wall_distance = 17.0,         -- 14 tiles ahead of the 4x6 projector's front edge
+  arc_half_angle_deg = 28,      -- Matches native preview turn_range = 56/360 (~16 tiles wide)
+  segment_count = 21,           -- 21 segments along ~16.6-tile arc (~0.83 tile spacing = airtight)
+  arc_scale_mult = 1.0,         -- >1 pushes visual arc outward, <1 pulls inward
+  min_active_energy = 10e6,     -- 10 MJ collapse floor
+  reboot_energy = 45e6,         -- 30% of 150 MJ to re-project cleanly in orange
+  reboot_cooldown = 420,        -- 7 seconds (420 ticks) lockup on collapse
+  heal_interval = 10,           -- Dirty-list regen cadence (ticks)
+  power_check_interval = 60,    -- Low-cost brownout & recharge tint sweep once per second
+  energy_per_hp = 80000,        -- 100 kJ/HP (0.20 MJ/HP -> Behemoth bite = 18 MJ, ~1/4 huge asteroid)
+  max_heal_per_cycle = 250,     -- Up to 1500 HP/s healing so energy pool absorbs waves before segment snaps
+  warning_ratio = 0.70,         -- One-shot warning alarm on orange entry
+  warning_reset_ratio = 0.82,   -- Hysteresis reset back in cyan
+  impact_cooldown = 6,
+  arc_cooldown = 4,
+  arc_ttl = 18,
+  sound_cooldown = 10,
+  idle_brightness = 0.16,
+  arc_brightness = 0.80,
+  impact_brightness = 0.95
+}
+
+local ORBITAL_SPRITE_SIZE_PX = 1024
+local ORBITAL_RIM_PADDING    = 1.08
+local ORBITAL_SPRITE_SCALE   = ((ORBITAL_CONFIG.radius * 2 * 32) / ORBITAL_SPRITE_SIZE_PX) * ORBITAL_RIM_PADDING
+
+local SIZE_MULTIPLIER = {
+  small  = 1.0,
+  medium = 2.0,
+  big    = 4.0,
+  huge   = 8.0
+}
+local MULTIPLIER_CACHE = {}
+
+local DIR_VECTORS = {
+  [defines.direction.north] = {fx =  0, fy = -1, lx =  1, ly =  0, orient = 0.00},
+  [defines.direction.east]  = {fx =  1, fy =  0, lx =  0, ly =  1, orient = 0.25},
+  [defines.direction.south] = {fx =  0, fy =  1, lx = -1, ly =  0, orient = 0.50},
+  [defines.direction.west]  = {fx = -1, fy =  0, lx =  0, ly = -1, orient = 0.75}
+}
+
+-- ============================================================================
+-- SHARED HELPERS
+-- ============================================================================
+
+local SOUND_VALID = {}
+local function play_sound_safe(surface, path, position, volume_modifier)
+  local state = SOUND_VALID[path]
+  if state == false then return end
+  local params = {
+    path = path,
+    position = position,
+    volume_modifier = volume_modifier
+  }
+  if state == true then
+    surface.play_sound(params)
+  else
+    local ok = pcall(surface.play_sound, params)
+    SOUND_VALID[path] = ok
+  end
+end
+
+-- Healthy cyan (80-100%) -> quick amber snap (70-80%) -> wide struggling orange (25-70%) -> crimson (0-25%)
+local function get_shield_tint(ratio, brightness)
+  ratio = math.max(0, math.min(1, ratio))
+  brightness = brightness or 0.85
+
+  local r, g, b
+  if ratio >= 0.80 then
+    r, g, b = 0.35, 0.92, 1.00
+  elseif ratio >= 0.70 then
+    local t = (ratio - 0.70) / 0.10
+    r = 1.00 * (1 - t) + 0.35 * t
+    g = 0.68 * (1 - t) + 0.92 * t
+    b = 0.10 * (1 - t) + 1.00 * t
+  elseif ratio >= 0.25 then
+    local t = (ratio - 0.25) / 0.45
+    r = 1.00
+    g = 0.38 * (1 - t) + 0.68 * t
+    b = 0.05 * (1 - t) + 0.10 * t
+  else
+    local t = ratio / 0.25
+    r = 1.00
+    g = 0.10 * (1 - t) + 0.38 * t
+    b = 0.05
+  end
+
+  if ratio < 0.70 then
+    local strain = (0.70 - ratio) / 0.70
+    brightness = math.min(1.0, brightness * (1 + 0.65 * strain))
+  end
+
+  return {r = r * brightness, g = g * brightness, b = b * brightness, a = 1}
+end
+
+local function init_storage()
+  storage.projectors = storage.projectors or {}
+  if not storage.buckets then
+    storage.buckets = {}
+    for i = 0, ORBITAL_CONFIG.update_interval - 1 do
+      storage.buckets[i] = {}
+    end
+  end
+  storage.planetary_projectors = storage.planetary_projectors or {}
+  storage.segment_owners = storage.segment_owners or {}
+  storage.dirty_planetary_shields = storage.dirty_planetary_shields or {}
+end
+
+-- ============================================================================
+-- ORBITAL FIELD PROJECTOR (360° ASTEROID DEFLECTOR)
+-- ============================================================================
+
+local function get_asteroid_multiplier(name)
+  local cached = MULTIPLIER_CACHE[name]
+  if cached then return cached end
+
+  local mult = 1.5
+  for prefix, value in pairs(SIZE_MULTIPLIER) do
+    if string.find(name, prefix, 1, true) then
+      mult = value
+      break
+    end
+  end
+  MULTIPLIER_CACHE[name] = mult
+  return mult
+end
+
+local function destroy_orbital_visuals(entry)
+  if entry.dome and entry.dome.valid then
+    entry.dome.destroy()
+  end
+  entry.dome = nil
+end
+
+local function ensure_orbital_visuals(entry, ratio)
+  if not ORBITAL_CONFIG.show_idle_dome then return end
+  local entity = entry.entity
+  if not (entity and entity.valid) then return end
+
+  local step = math.floor(math.max(0, math.min(1, ratio)) * 20)
+  if not (entry.dome and entry.dome.valid) then
+    entry.dome = rendering.draw_sprite({
+      sprite = "field-projector-shield-dome",
+      target = entity,
+      surface = entry.surface,
+      x_scale = ORBITAL_SPRITE_SCALE,
+      y_scale = ORBITAL_SPRITE_SCALE,
+      tint = get_shield_tint(ratio, ORBITAL_CONFIG.idle_brightness),
+      visible = entry.active,
+      render_layer = "light-effect"
+    })
+    entry.last_tint_step = step
+    entry.last_visible = entry.active
+  else
+    if step ~= entry.last_tint_step then
+      entry.dome.color = get_shield_tint(ratio, ORBITAL_CONFIG.idle_brightness)
+      entry.last_tint_step = step
+    end
+    if entry.active ~= entry.last_visible then
+      entry.dome.visible = entry.active
+      entry.last_visible = entry.active
+    end
+  end
+end
+
+local function spawn_orbital_impact(surface, position, mult, tint)
+  local impact_scale = 0.45 * math.sqrt(mult)
+  rendering.draw_sprite({
+    sprite = "field-projector-shield-impact",
+    target = position,
+    surface = surface,
+    x_scale = impact_scale,
+    y_scale = impact_scale,
+    orientation = math.random(),
+    tint = tint,
+    time_to_live = 12,
+    render_layer = "light-effect"
+  })
+end
+
+local function spawn_orbital_arc(entity, surface, nx, ny, tint)
+  local orientation = (math.atan2(ny, nx) / (2 * math.pi) + 0.25) % 1
+  rendering.draw_sprite({
+    sprite = "field-projector-shield-arc",
+    target = entity,
+    surface = surface,
+    x_scale = ORBITAL_SPRITE_SCALE,
+    y_scale = ORBITAL_SPRITE_SCALE,
+    orientation = orientation,
+    tint = tint,
+    time_to_live = 18,
+    render_layer = "light-effect"
+  })
+end
+
+local function collapse_orbital(entry, tick)
+  entry.active = false
+  entry.reboot_tick = tick + ORBITAL_CONFIG.reboot_cooldown
+  entry.orange_warned = true
+
+  if entry.dome and entry.dome.valid then
+    entry.dome.visible = false
+    entry.last_visible = false
+  end
+
+  local entity = entry.entity
+  if entity and entity.valid then
+    play_sound_safe(entry.surface, "field-projector-overload-sound", entry.center, 1.0)
+    rendering.draw_circle({
+      color = {r = 1.0, g = 0.25, b = 0.15, a = 0.7},
+      radius = ORBITAL_CONFIG.radius,
+      width = 5,
+      filled = false,
+      target = entity,
+      surface = entry.surface,
+      time_to_live = 15,
+      render_layer = "light-effect"
+    })
+  end
+end
+
+local function register_orbital(entity)
+  if not (entity and entity.valid and entity.name == ORBITAL_NAME) then return end
+  init_storage()
+
+  local id = entity.unit_number
+  if storage.projectors[id] then return end
+
+  local surface = entity.surface
+  local buffer = entity.electric_buffer_size
+  local active = entity.energy >= ORBITAL_CONFIG.min_active_energy
+  local ratio = (buffer > 0) and (entity.energy / buffer) or 0
+
+  local entry = {
+    entity = entity,
+    surface = surface,
+    platform = surface.platform,
+    center = entity.position,
+    force = entity.force,
+    buffer = buffer,
+    active = active,
+    reboot_tick = 0,
+    next_scan_tick = 0,
+    last_sound_tick = 0,
+    last_arc_tick = 0,
+    last_tint_step = -1,
+    last_visible = nil,
+    dome = nil,
+    orange_warned = (buffer <= 0) or (ratio < ORBITAL_CONFIG.warning_ratio)
+  }
+
+  storage.projectors[id] = entry
+  storage.buckets[id % ORBITAL_CONFIG.update_interval][id] = entry
+  ensure_orbital_visuals(entry, ratio)
+end
+
+local function unregister_orbital(entity)
+  if not (entity and entity.valid and entity.name == ORBITAL_NAME) then return end
+  if not storage.projectors then return end
+
+  local id = entity.unit_number
+  local entry = storage.projectors[id]
+  if entry then
+    destroy_orbital_visuals(entry)
+    storage.projectors[id] = nil
+    if storage.buckets then
+      storage.buckets[id % ORBITAL_CONFIG.update_interval][id] = nil
+    end
+  end
+end
+
+local function process_orbital(entry, tick)
+  if tick < entry.next_scan_tick then return end
+
+  local entity = entry.entity
+  local surface = entry.surface
+  local energy = entity.energy
+  local buffer = entry.buffer or entity.electric_buffer_size
+  local ratio = (buffer > 0) and (energy / buffer) or 0
+
+  if not entry.active then
+    if tick >= entry.reboot_tick and energy >= ORBITAL_CONFIG.reboot_energy then
+      entry.active = true
+      ensure_orbital_visuals(entry, ratio)
+      play_sound_safe(surface, "field-projector-reboot-sound", entry.center, 1.0)
+    end
+    return
+  end
+
+  if energy < ORBITAL_CONFIG.min_active_energy then
+    collapse_orbital(entry, tick)
+    return
+  end
+
+  ensure_orbital_visuals(entry, ratio)
+
+  if ratio < ORBITAL_CONFIG.warning_ratio then
+    if not entry.orange_warned then
+      entry.orange_warned = true
+      play_sound_safe(surface, "field-projector-warning-sound", entry.center, 0.9)
+    end
+  elseif ratio >= ORBITAL_CONFIG.warning_reset_ratio then
+    entry.orange_warned = false
+  end
+
+  local center = entry.center
+  local asteroids = surface.find_entities_filtered({
+    position = center,
+    radius = ORBITAL_CONFIG.radius,
+    type = "asteroid"
+  })
+
+  if #asteroids == 0 then
+    local platform = entry.platform
+    if platform and platform.valid and platform.speed == 0 then
+      entry.next_scan_tick = tick + ORBITAL_CONFIG.parked_interval
+    else
+      entry.next_scan_tick = tick + ORBITAL_CONFIG.empty_backoff
+    end
+    return
+  end
+
+  entry.next_scan_tick = 0
+
+  local impact_tint = get_shield_tint(ratio, ORBITAL_CONFIG.impact_brightness)
+  local arc_tint = get_shield_tint(ratio, ORBITAL_CONFIG.arc_brightness)
+
+  for _, asteroid in pairs(asteroids) do
+    if asteroid.valid then
+      local apos = asteroid.position
+      local dx = apos.x - center.x
+      local dy = apos.y - center.y
+      local dist = math.sqrt(dx * dx + dy * dy)
+      if dist < 0.01 then dx, dy, dist = 0, -1, 1 end
+
+      local nx = dx / dist
+      local ny = dy / dist
+      local mult = get_asteroid_multiplier(asteroid.name)
+      local cost = ORBITAL_CONFIG.base_impact_energy * mult
+
+      entity.energy = math.max(0, entity.energy - cost)
+
+      local flash_pos = {
+        x = center.x + nx * (ORBITAL_CONFIG.radius + ORBITAL_CONFIG.impact_offset),
+        y = center.y + ny * (ORBITAL_CONFIG.radius + ORBITAL_CONFIG.impact_offset)
+      }
+      spawn_orbital_impact(surface, flash_pos, mult, impact_tint)
+
+      if tick - entry.last_arc_tick >= ORBITAL_CONFIG.arc_cooldown then
+        spawn_orbital_arc(entity, surface, nx, ny, arc_tint)
+        entry.last_arc_tick = tick
+      end
+
+      if tick - entry.last_sound_tick >= ORBITAL_CONFIG.sound_cooldown then
+        play_sound_safe(surface, "field-projector-impact-sound", flash_pos, 0.8)
+        entry.last_sound_tick = tick
+      end
+
+      local target_dist = ORBITAL_CONFIG.radius + (ORBITAL_CONFIG.deflect_push / math.sqrt(mult))
+      asteroid.teleport({
+        center.x + nx * target_dist,
+        center.y + ny * target_dist
+      })
+
+      if asteroid.valid and ORBITAL_CONFIG.ablation_damage > 0 then
+        local remaining = asteroid.health - ORBITAL_CONFIG.ablation_damage
+        if remaining <= 0 then
+          asteroid.die(entry.force)
+        else
+          asteroid.health = remaining
+        end
+      end
+
+      if entity.energy < ORBITAL_CONFIG.min_active_energy then
+        collapse_orbital(entry, tick)
+        break
+      end
+    end
+  end
+end
+
+-- ============================================================================
+-- PLANETARY FIELD PROJECTOR (DIRECTIONAL CURVED BARRIER)
+-- ============================================================================
+
+local function clear_planetary_wall(entry)
+  if entry.segments then
+    for _, seg in pairs(entry.segments) do
+      if seg and seg.valid then
+        if storage.segment_owners then
+          storage.segment_owners[seg.unit_number] = nil
+        end
+        seg.destroy()
+      end
+    end
+  end
+  entry.segments = {}
+
+  if entry.arc and entry.arc.valid then
+    entry.arc.destroy()
+  end
+  entry.arc = nil
+end
+
+local function update_planetary_status(entry, ratio)
+  if not (entry.active and entry.entity and entry.entity.valid) then return end
+
+  if entry.arc and entry.arc.valid then
+    local step = math.floor(math.max(0, math.min(1, ratio)) * 20)
+    if step ~= entry.last_tint_step then
+      entry.arc.color = get_shield_tint(ratio, PLANETARY_CONFIG.idle_brightness)
+      entry.last_tint_step = step
+    end
+  end
+
+  if ratio < PLANETARY_CONFIG.warning_ratio then
+    if not entry.orange_warned then
+      entry.orange_warned = true
+      play_sound_safe(entry.entity.surface, "field-projector-warning-sound", entry.entity.position, 0.75)
+    end
+  elseif ratio >= PLANETARY_CONFIG.warning_reset_ratio then
+    entry.orange_warned = false
+  end
+end
+
+local function spawn_planetary_arc_flare(entry, ratio)
+  local entity = entry.entity
+  if not (entity and entity.valid and entry.arc_scale and entry.orient) then return end
+
+  rendering.draw_sprite({
+    sprite = "planetary-field-projector-shield-arc",
+    target = entity,
+    surface = entity.surface,
+    x_scale = entry.arc_scale,
+    y_scale = entry.arc_scale,
+    orientation = entry.orient,
+    tint = get_shield_tint(ratio, PLANETARY_CONFIG.arc_brightness),
+    time_to_live = PLANETARY_CONFIG.arc_ttl,
+    render_layer = "light-effect"
+  })
+end
+
+local function spawn_planetary_wall(entry)
+  clear_planetary_wall(entry)
+  local entity = entry.entity
+  if not (entity and entity.valid) then return end
+
+  init_storage()
+
+  local vec = DIR_VECTORS[entity.direction] or DIR_VECTORS[defines.direction.north]
+  local pos = entity.position
+  local surface = entity.surface
+  local force = entity.force
+
+  local count = PLANETARY_CONFIG.segment_count
+  local half_rad = math.rad(PLANETARY_CONFIG.arc_half_angle_deg)
+  local dist = PLANETARY_CONFIG.wall_distance
+
+  for idx = 0, count - 1 do
+    local t = (count > 1) and ((idx / (count - 1)) * 2 - 1) or 0
+    local theta = t * half_rad
+    local fwd = dist * math.cos(theta)
+    local lat = dist * math.sin(theta)
+
+    local sx = pos.x + vec.fx * fwd + vec.lx * lat
+    local sy = pos.y + vec.fy * fwd + vec.ly * lat
+
+    local seg = surface.create_entity({
+      name = SEGMENT_NAME,
+      position = {sx, sy},
+      force = force,
+      create_build_effect_smoke = false
+    })
+    if seg and seg.valid then
+      table.insert(entry.segments, seg)
+      storage.segment_owners[seg.unit_number] = entity.unit_number
+    end
+  end
+
+  local arc_scale = ((dist * 32) / PLANETARY_CONFIG.arc_radius_px) * PLANETARY_CONFIG.arc_scale_mult
+  local buffer = entry.buffer or entity.electric_buffer_size
+  local ratio = (buffer > 0) and (entity.energy / buffer) or 1
+
+  entry.arc_scale = arc_scale
+  entry.orient = vec.orient
+  entry.arc = rendering.draw_sprite({
+    sprite = "planetary-field-projector-shield-arc",
+    target = entity,
+    surface = surface,
+    x_scale = arc_scale,
+    y_scale = arc_scale,
+    orientation = vec.orient,
+    tint = get_shield_tint(ratio, PLANETARY_CONFIG.idle_brightness),
+    render_layer = "light-effect"
+  })
+  entry.last_tint_step = math.floor(math.max(0, math.min(1, ratio)) * 20)
+  entry.active = true
+end
+
+local function collapse_planetary_wall(entry, tick)
+  local entity = entry.entity
+  local arc_scale = entry.arc_scale
+  local orient = entry.orient
+
+  clear_planetary_wall(entry)
+  entry.active = false
+  entry.reboot_tick = tick + PLANETARY_CONFIG.reboot_cooldown
+  entry.orange_warned = true
+  storage.dirty_planetary_shields[entry.id] = true
+
+  if entity and entity.valid then
+    play_sound_safe(entity.surface, "field-projector-overload-sound", entity.position, 0.75)
+    if arc_scale and orient then
+      rendering.draw_sprite({
+        sprite = "planetary-field-projector-shield-arc",
+        target = entity,
+        surface = entity.surface,
+        x_scale = arc_scale,
+        y_scale = arc_scale,
+        orientation = orient,
+        tint = {r = 1.0, g = 0.20, b = 0.10, a = 1},
+        time_to_live = 15,
+        render_layer = "light-effect"
+      })
+    end
+  end
+end
+
+local function register_planetary(entity)
+  if not (entity and entity.valid and entity.name == PLANETARY_NAME) then return end
+  init_storage()
+
+  local id = entity.unit_number
+  if storage.planetary_projectors[id] then return end
+
+  local buffer = entity.electric_buffer_size
+  local ratio = (buffer > 0) and (entity.energy / buffer) or 0
+
+  local entry = {
+    id = id,
+    entity = entity,
+    surface = entity.surface,
+    buffer = buffer,
+    active = false,
+    reboot_tick = 0,
+    last_impact_tick = 0,
+    last_arc_tick = 0,
+    last_sound_tick = 0,
+    last_tint_step = -1,
+    orange_warned = (buffer <= 0) or (ratio < PLANETARY_CONFIG.warning_ratio),
+    arc_scale = nil,
+    orient = nil,
+    segments = {},
+    arc = nil
+  }
+  storage.planetary_projectors[id] = entry
+
+  if entity.energy >= PLANETARY_CONFIG.min_active_energy then
+    spawn_planetary_wall(entry)
+  else
+    storage.dirty_planetary_shields[id] = true
+  end
+end
+
+local function unregister_planetary(entity)
+  if not (entity and entity.valid and entity.name == PLANETARY_NAME) then return end
+  if not storage.planetary_projectors then return end
+
+  local id = entity.unit_number
+  local entry = storage.planetary_projectors[id]
+  if entry then
+    clear_planetary_wall(entry)
+    storage.planetary_projectors[id] = nil
+    if storage.dirty_planetary_shields then
+      storage.dirty_planetary_shields[id] = nil
+    end
+  end
+end
+
+local function process_dirty_planetary_shields(tick)
+  for id, _ in pairs(storage.dirty_planetary_shields) do
+    local entry = storage.planetary_projectors[id]
+    if not (entry and entry.entity and entry.entity.valid) then
+      if entry then clear_planetary_wall(entry) end
+      storage.dirty_planetary_shields[id] = nil
+      storage.planetary_projectors[id] = nil
+    else
+      local entity = entry.entity
+      local energy = entity.energy
+
+      if not entry.active then
+        if tick >= entry.reboot_tick and energy >= PLANETARY_CONFIG.reboot_energy then
+          spawn_planetary_wall(entry)
+          play_sound_safe(entity.surface, "field-projector-reboot-sound", entity.position, 0.75)
+          storage.dirty_planetary_shields[id] = nil
+        end
+      elseif energy < PLANETARY_CONFIG.min_active_energy then
+        collapse_planetary_wall(entry, tick)
+      else
+        local still_damaged = false
+        for _, seg in pairs(entry.segments) do
+          if seg and seg.valid then
+            local missing = seg.max_health - seg.health
+            if missing > 0 then
+              local heal = math.min(missing, PLANETARY_CONFIG.max_heal_per_cycle)
+              local cost = heal * PLANETARY_CONFIG.energy_per_hp
+              if entity.energy >= cost + PLANETARY_CONFIG.min_active_energy then
+                entity.energy = entity.energy - cost
+                seg.health = seg.health + heal
+                if seg.health < seg.max_health then
+                  still_damaged = true
+                end
+              else
+                collapse_planetary_wall(entry, tick)
+                still_damaged = true
+                break
+              end
+            end
+          end
+        end
+
+        if entry.active then
+          local buffer = entry.buffer or entity.electric_buffer_size
+          local ratio = (buffer > 0) and (entity.energy / buffer) or 0
+          update_planetary_status(entry, ratio)
+        end
+
+        if entry.active and not still_damaged then
+          storage.dirty_planetary_shields[id] = nil
+        end
+      end
+    end
+  end
+end
+
+-- ============================================================================
+-- UNIFIED SCAN & EVENT HANDLERS
+-- ============================================================================
+
+local function scan_all_projectors()
+  init_storage()
+
+  for id, entry in pairs(storage.projectors) do
+    if entry.entity and entry.entity.valid then
+      local entity = entry.entity
+      entry.surface = entry.surface or entity.surface
+      entry.platform = entry.surface.platform
+      entry.center = entry.center or entity.position
+      entry.force = entry.force or entity.force
+      entry.buffer = entity.electric_buffer_size
+      entry.next_scan_tick = entry.next_scan_tick or 0
+      entry.last_sound_tick = entry.last_sound_tick or 0
+      entry.last_arc_tick = entry.last_arc_tick or 0
+      entry.last_tint_step = -1
+      storage.buckets[id % ORBITAL_CONFIG.update_interval][id] = entry
+    else
+      destroy_orbital_visuals(entry)
+      storage.projectors[id] = nil
+    end
+  end
+
+  for id, entry in pairs(storage.planetary_projectors) do
+    if entry.entity and entry.entity.valid then
+      local entity = entry.entity
+      entry.surface = entry.surface or entity.surface
+      entry.buffer = entity.electric_buffer_size
+      entry.last_impact_tick = entry.last_impact_tick or 0
+      entry.last_arc_tick = entry.last_arc_tick or 0
+      entry.last_sound_tick = entry.last_sound_tick or 0
+      entry.last_tint_step = -1
+      if entry.active then
+        spawn_planetary_wall(entry)
+      else
+        storage.dirty_planetary_shields[id] = true
+      end
+    else
+      clear_planetary_wall(entry)
+      storage.planetary_projectors[id] = nil
+      storage.dirty_planetary_shields[id] = nil
+    end
+  end
+
+  for _, surface in pairs(game.surfaces) do
+    local found = surface.find_entities_filtered({name = {ORBITAL_NAME, PLANETARY_NAME}})
+    for _, entity in pairs(found) do
+      if entity.name == ORBITAL_NAME then
+        register_orbital(entity)
+      elseif entity.name == PLANETARY_NAME then
+        register_planetary(entity)
+      end
+    end
+  end
+end
+
+script.on_init(scan_all_projectors)
+script.on_configuration_changed(scan_all_projectors)
+
+-- Main tick loop: bucketed orbital updates + dirty-only planetary healing
+script.on_event(defines.events.on_tick, function(event)
+  local tick = event.tick
+
+  if storage.buckets then
+    local bucket = storage.buckets[tick % ORBITAL_CONFIG.update_interval]
+    if bucket then
+      for id, entry in pairs(bucket) do
+        if not (entry.entity and entry.entity.valid) then
+          destroy_orbital_visuals(entry)
+          bucket[id] = nil
+          if storage.projectors then storage.projectors[id] = nil end
+        else
+          process_orbital(entry, tick)
+        end
+      end
+    end
+  end
+
+  if tick % PLANETARY_CONFIG.heal_interval == 0 then
+    if storage.dirty_planetary_shields and next(storage.dirty_planetary_shields) ~= nil then
+      process_dirty_planetary_shields(tick)
+    end
+  end
+
+  -- Low-cost once-per-second brownout & recharge tint sync for planetary walls
+  if tick % PLANETARY_CONFIG.power_check_interval == 0 and storage.planetary_projectors then
+    for id, entry in pairs(storage.planetary_projectors) do
+      local entity = entry.entity
+      if not (entity and entity.valid) then
+        clear_planetary_wall(entry)
+        storage.planetary_projectors[id] = nil
+        if storage.dirty_planetary_shields then storage.dirty_planetary_shields[id] = nil end
+      elseif entry.active then
+        if entity.energy < PLANETARY_CONFIG.min_active_energy then
+          collapse_planetary_wall(entry, tick)
+        else
+          local buffer = entry.buffer or entity.electric_buffer_size
+          local ratio = (buffer > 0) and (entity.energy / buffer) or 0
+          update_planetary_status(entry, ratio)
+        end
+      end
+    end
+  end
+end)
+
+-- Event-driven wakeup + reactive arc flare & hit flash when a planetary shield segment takes damage
+script.on_event(defines.events.on_entity_damaged, function(event)
+  local seg = event.entity
+  if not (seg and seg.valid and storage.segment_owners) then return end
+
+  local owner_id = storage.segment_owners[seg.unit_number]
+  local entry = owner_id and storage.planetary_projectors and storage.planetary_projectors[owner_id]
+  if not (entry and entry.entity and entry.entity.valid) then return end
+
+  storage.dirty_planetary_shields[owner_id] = true
+
+  local tick = event.tick
+  local buffer = entry.buffer or entry.entity.electric_buffer_size
+  local ratio = (buffer > 0) and (entry.entity.energy / buffer) or 1
+
+  if tick - (entry.last_arc_tick or 0) >= PLANETARY_CONFIG.arc_cooldown then
+    spawn_planetary_arc_flare(entry, ratio)
+    entry.last_arc_tick = tick
+  end
+
+  if tick - (entry.last_impact_tick or 0) >= PLANETARY_CONFIG.impact_cooldown then
+    rendering.draw_sprite({
+      sprite = "field-projector-shield-impact",
+      target = seg.position,
+      surface = seg.surface,
+      x_scale = 0.35,
+      y_scale = 0.35,
+      orientation = math.random(),
+      tint = get_shield_tint(ratio, PLANETARY_CONFIG.impact_brightness),
+      time_to_live = 12,
+      render_layer = "light-effect"
+    })
+    entry.last_impact_tick = tick
+  end
+
+  if tick - (entry.last_sound_tick or 0) >= PLANETARY_CONFIG.sound_cooldown then
+    play_sound_safe(seg.surface, "field-projector-impact-sound", seg.position, 0.55)
+    entry.last_sound_tick = tick
+  end
+end, {{filter = "name", name = SEGMENT_NAME}})
+
+-- Re-project planetary wall when rotated with R
+script.on_event(defines.events.on_player_rotated_entity, function(event)
+  local entity = event.entity
+  if not (entity and entity.valid and entity.name == PLANETARY_NAME) then return end
+  local entry = storage.planetary_projectors and storage.planetary_projectors[entity.unit_number]
+  if entry and entry.active then
+    spawn_planetary_wall(entry)
+  end
+end)
+
+-- Unified placement hooks
+local build_events = {
+  defines.events.on_built_entity,
+  defines.events.on_robot_built_entity,
+  defines.events.script_raised_built,
+  defines.events.script_raised_revive
+}
+if defines.events.on_space_platform_built_entity then
+  table.insert(build_events, defines.events.on_space_platform_built_entity)
+end
+
+for _, ev in pairs(build_events) do
+  script.on_event(ev, function(event)
+    local entity = event.entity or event.created_entity
+    if not (entity and entity.valid) then return end
+    if entity.name == ORBITAL_NAME then
+      register_orbital(entity)
+    elseif entity.name == PLANETARY_NAME then
+      register_planetary(entity)
+    end
+  end)
+end
+
+-- Unified removal hooks
+local remove_events = {
+  defines.events.on_player_mined_entity,
+  defines.events.on_robot_mined_entity,
+  defines.events.script_raised_destroy
+}
+if defines.events.on_space_platform_mined_entity then
+  table.insert(remove_events, defines.events.on_space_platform_mined_entity)
+end
+
+for _, ev in pairs(remove_events) do
+  script.on_event(ev, function(event)
+    local entity = event.entity
+    if not (entity and entity.valid) then return end
+    if entity.name == ORBITAL_NAME then
+      unregister_orbital(entity)
+    elseif entity.name == PLANETARY_NAME then
+      unregister_planetary(entity)
+    end
+  end)
+end
+
+-- Unified death hook
+script.on_event(defines.events.on_entity_died, function(event)
+  local entity = event.entity
+  if not (entity and entity.valid) then return end
+
+  if entity.name == SEGMENT_NAME and storage.segment_owners then
+    local owner_id = storage.segment_owners[entity.unit_number]
+    storage.segment_owners[entity.unit_number] = nil
+    local entry = owner_id and storage.planetary_projectors and storage.planetary_projectors[owner_id]
+    if entry and entry.active then
+      collapse_planetary_wall(entry, event.tick)
+    end
+  elseif entity.name == ORBITAL_NAME then
+    unregister_orbital(entity)
+  elseif entity.name == PLANETARY_NAME then
+    unregister_planetary(entity)
+  end
+end)

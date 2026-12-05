@@ -90,7 +90,7 @@ data:extend({
   },
 
   -- =========================================================================
-  -- 3. FIELD PROJECTOR
+  -- 3. FIELD PROJECTORS
   -- =========================================================================
   {
     type = "item",
@@ -106,7 +106,20 @@ data:extend({
     stack_size = 5,
     weight = 200 * kg -- 5 per rocket launch
   },
-
+  {
+    type = "item",
+    name = "planetary-field-projector",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/planetary-field-projector.png",
+    icon_size = 256,
+    subgroup = "space-platform",
+    order = "k[planetary-field-projector]",
+    inventory_move_sound = item_sounds.mechanical_inventory_move,
+    pick_sound = item_sounds.mechanical_inventory_pickup,
+    drop_sound = item_sounds.mechanical_inventory_move,
+    place_result = "planetary-field-projector",
+    stack_size = 20,
+    weight = 40 * kg -- 20 per rocket launch
+  },
   -- =========================================================================
   -- 4. PULSE-DISCHARGE ACCUMULATOR
   -- =========================================================================

@@ -1,33 +1,30 @@
-for tile_name, tile in pairs(data.raw["tile"]) do
-  if tile.fluid == "heavy-oil" then
-    tile.fluid = "effluent-pitch"
-  end
-end
-local scrap_recipe = data.raw.recipe["scrap-recycling"]
-
-local scrap_recipe = data.raw.recipe["scrap-recycling"]
-
-local scrap_recipe = data.raw.recipe["scrap-recycling"]
-
-if scrap_recipe and scrap_recipe.results then
-  local solid_fuel_entry = nil
-
-  for i = #scrap_recipe.results, 1, -1 do
-    local result = scrap_recipe.results[i]
-    local item_name = result.name or result[1]
-    if item_name == "solid-fuel" then
-      result.independent_probability = 1 / 7
-      result.probability = nil
-      solid_fuel_entry = table.remove(scrap_recipe.results, i)
-      break
-    end
-  end
-  if solid_fuel_entry then
-    table.insert(scrap_recipe.results, #scrap_recipe.results - 1, solid_fuel_entry)
-  end
-end
-
 local util = require("util")
+
+for _, tile in pairs(data.raw["tile"]) do
+    if tile.fluid == "heavy-oil" then
+        tile.fluid = "effluent-pitch"
+    end
+end
+
+local scrap_recipe = data.raw.recipe["scrap-recycling"]
+if scrap_recipe and scrap_recipe.results then
+    local solid_fuel_entry = nil
+
+    for i = #scrap_recipe.results, 1, -1 do
+        local result = scrap_recipe.results[i]
+        local item_name = result.name or result[1]
+        if item_name == "solid-fuel" then
+            result.independent_probability = 1 / 7
+            result.probability = nil
+            solid_fuel_entry = table.remove(scrap_recipe.results, i)
+            break
+        end
+    end
+
+    if solid_fuel_entry then
+        table.insert(scrap_recipe.results, math.max(1, #scrap_recipe.results - 1), solid_fuel_entry)
+    end
+end
 
 local vault = data.raw["simple-entity"]["fulgoran-ruin-vault"]
 if vault then
@@ -36,10 +33,30 @@ if vault then
     vault.healing_per_tick = 1000000 / 60
 end
 
+local function scale_action_damage(action, mult)
+    if not action then return end
+    local actions = action.type and { action } or action
+    for _, act in pairs(actions) do
+        if type(act) == "table" and act.action_delivery then
+            local deliveries = act.action_delivery.type and { act.action_delivery } or act.action_delivery
+            for _, delivery in pairs(deliveries) do
+                if type(delivery) == "table" and delivery.target_effects then
+                    local effects = delivery.target_effects.type and { delivery.target_effects } or delivery.target_effects
+                    for _, effect in pairs(effects) do
+                        if type(effect) == "table" and effect.type == "damage" and effect.damage then
+                            effect.damage.amount = (effect.damage.amount or 0) * mult
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 local rogue_stats = {
-    ["defender"] = { name = "aem-rogue-defender", hp = 3000, ttl = 10800, dmg_mult = 0.2, min_cores = 1, max_cores = 2, orbit = 10, sep = 1.5 },
-    ["distractor"] = { name = "aem-rogue-distractor", hp = 6000, ttl = 14400, dmg_mult = 0.2, min_cores = 2, max_cores = 4, orbit = 16, sep = 2.0 },
-    ["destroyer"] = { name = "aem-rogue-destroyer", hp = 4500, ttl = 14400, dmg_mult = 0.2, min_cores = 3, max_cores = 6, orbit = 24, sep = 3.0 }
+    ["defender"]   = { name = "aem-rogue-defender",   hp = 3000, ttl = 10800, dmg_mult = 0.2, orbit = 10, sep = 1.5 },
+    ["distractor"] = { name = "aem-rogue-distractor", hp = 6000, ttl = 14400, dmg_mult = 0.2, orbit = 16, sep = 2.0 },
+    ["destroyer"]  = { name = "aem-rogue-destroyer",  hp = 4500, ttl = 14400, dmg_mult = 0.2, orbit = 24, sep = 3.0 }
 }
 
 for base_name, stats in pairs(rogue_stats) do
@@ -48,26 +65,16 @@ for base_name, stats in pairs(rogue_stats) do
         bot.name = stats.name
         bot.max_health = stats.hp
         bot.time_to_live = stats.ttl
-        
         bot.range_from_player = stats.orbit
         bot.separation_range = stats.sep
-
         bot.resistances = {
-            { type = "fire", percent = 90 },
-            { type = "laser", percent = 75 },
+            { type = "fire",     percent = 90 },
+            { type = "laser",    percent = 75 },
             { type = "physical", percent = 50 }
         }
 
-        if bot.attack_parameters and bot.attack_parameters.ammo_type and bot.attack_parameters.ammo_type.action then
-            for _, action in pairs(bot.attack_parameters.ammo_type.action) do
-                if action.action_delivery and action.action_delivery.target_effects then
-                    for _, effect in pairs(action.action_delivery.target_effects) do
-                        if effect.type == "damage" and effect.damage then
-                            effect.damage.amount = (effect.damage.amount or 0) * stats.dmg_mult
-                        end
-                    end
-                end
-            end
+        if bot.attack_parameters and bot.attack_parameters.ammo_type then
+            scale_action_damage(bot.attack_parameters.ammo_type.action, stats.dmg_mult)
         end
 
         local emerge_proj = {
@@ -89,7 +96,7 @@ for base_name, stats in pairs(rogue_stats) do
             animation = util.table.deepcopy(bot.idle)
         }
 
-        data:extend({bot, emerge_proj})
+        data:extend({ bot, emerge_proj })
     end
 end
 
@@ -146,28 +153,24 @@ for _, recipe_name in pairs(cyber_vanilla_counterparts) do
     end
 end
 
-if data.raw.recipe["quality-module-3"] then
-    table.insert(data.raw.recipe["quality-module-3"].ingredients, {
-        type = "item", 
-        name = "fulgoran-ai-core", 
+local qm3 = data.raw.recipe["quality-module-3"]
+if qm3 and qm3.ingredients then
+    table.insert(qm3.ingredients, {
+        type = "item",
+        name = "fulgoran-ai-core",
         amount = 20
     })
 end
 
 if mods["advanced-cannon-turret"] then
     local heavy_laser = data.raw.recipe["heavy-laser-turret"]
-        if heavy_laser and heavy_laser.ingredients then
+    if heavy_laser and heavy_laser.ingredients then
         table.insert(heavy_laser.ingredients, {
-            type = "item", 
-            name = "magnetic-containment-storage-full", 
+            type = "item",
+            name = "magnetic-containment-storage-full",
             amount = 1
         })
     end
-end
-
-if data.raw["fluid"]["fusion-plasma"] then
-  data.raw["fluid"]["fusion-plasma"].subgroup = "fulgora-plasma"
-  data.raw["fluid"]["fusion-plasma"].order = "f[fusion-plasma]"
 end
 
 -- ==============================================================================
@@ -195,7 +198,7 @@ local ruin_bootstrap_loot = {
 
 for ruin_name, bonus_drops in pairs(ruin_bootstrap_loot) do
     local ruin = data.raw["simple-entity"][ruin_name] or data.raw["lightning-attractor"][ruin_name]
-    
+
     if ruin and ruin.minable then
         if not ruin.minable.results then
             ruin.minable.results = {}
@@ -217,16 +220,17 @@ for ruin_name, bonus_drops in pairs(ruin_bootstrap_loot) do
 end
 
 -- ==============================================================================
--- FUSION POWER REBALANCING  (10x/10)
+-- FUSION POWER REBALANCING (10x/10)
 -- ==============================================================================
 
 local plasma = data.raw.fluid["fusion-plasma"]
 if plasma then
-    plasma.heat_capacity = "2.5J" 
-    plasma.fuel_value = "26MJ"    
+    plasma.subgroup = "fulgora-plasma"
+    plasma.order = "f[fusion-plasma]"
+    plasma.heat_capacity = "2.5J"
+    plasma.fuel_value = "26MJ"
 end
 
--- 2. Fusion Reactor: 10x fluid throughput (4/s -> 40/s)
 local reactor = data.raw["fusion-reactor"]["fusion-reactor"]
 if reactor then
     reactor.max_fluid_usage = 40 / 60
@@ -234,7 +238,6 @@ if reactor then
     reactor.output_fluid_box.volume = 1000
 end
 
--- 3. Fusion Generator: 10x fluid throughput (2/s -> 20/s, still 50MW)
 local generator = data.raw["fusion-generator"]["fusion-generator"]
 if generator then
     generator.max_fluid_usage = 20 / 60
@@ -242,23 +245,21 @@ if generator then
     generator.output_fluid_box.volume = 1000
 end
 
--- 4. Fluoroketone Production: 10x output (1/10th cost per unit)
 local fk_recipe = data.raw.recipe["fluoroketone"]
 if fk_recipe and fk_recipe.results then
     for _, res in pairs(fk_recipe.results) do
         if res.name == "fluoroketone-hot" then
-            res.amount = 100 
+            res.amount = 100
         end
     end
 end
 
--- 5. Fluoroketone Cooling: 10x throughput per craft
 local fk_cooling = data.raw.recipe["fluoroketone-cooling"]
 if fk_cooling then
     fk_cooling.ingredients = {
-        {type = "fluid", name = "fluoroketone-hot", amount = 100}
+        { type = "fluid", name = "fluoroketone-hot", amount = 100 }
     }
     fk_cooling.results = {
-        {type = "fluid", name = "fluoroketone-cold", amount = 100, temperature = -150}
+        { type = "fluid", name = "fluoroketone-cold", amount = 100, temperature = -150 }
     }
 end

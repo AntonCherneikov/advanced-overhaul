@@ -153,7 +153,7 @@ data:extend({
   },
 
   -- =========================================================================
-  -- 4. FIELD PROJECTOR
+  -- 4. FIELD PROJECTORS
   -- =========================================================================
   {
     type = "recipe",
@@ -174,6 +174,33 @@ data:extend({
     },
     main_product = "field-projector",
     order = "j[field-projector]",
+    allow_productivity = true,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "planetary-field-projector",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 30,
+    surface_conditions = {
+      {
+        property = "gravity",
+        min = 3
+      }
+    },
+    ingredients = {
+      {type = "item", name = "unbihexium-clad-plate",      amount = 25},
+      {type = "item", name = "toroidal-coil-section",      amount = 1},
+      {type = "item", name = "rf-accelerator-cryomodule",  amount = 1},
+      {type = "item", name = "collider-detector-core",     amount = 1},
+      {type = "item", name = "collider-shielding-segment", amount = 1}
+    },
+    results = {
+      {type = "item", name = "planetary-field-projector", amount = 1}
+    },
+    main_product = "planetary-field-projector",
+    order = "k[planetary-field-projector]",
     allow_productivity = true,
     auto_recycle = false
   },

@@ -38,9 +38,40 @@ data:extend({
   },
 
   -- =========================================================================
-  -- 2. FIELD PROJECTOR
+  -- 2. FIELD PROJECTORS
   -- =========================================================================
   {
+    type = "technology",
+    name = "planetary-field-projector",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/planetary-field-projector.png",
+    icon_size = 256,
+    effects = {
+      {
+        type = "unlock-recipe",
+        recipe = "planetary-field-projector"
+      }
+    },
+    prerequisites = {
+      "particle-accelerator"
+	  },
+    unit = {
+      count = 1000,
+      ingredients = {
+        {"automation-science-pack", 1},
+        {"logistic-science-pack", 1},
+        {"chemical-science-pack", 1},
+        {"production-science-pack", 1},
+        {"utility-science-pack", 1},
+        {"space-science-pack", 1},
+        {"metallurgic-science-pack", 1},
+        {"electromagnetic-science-pack", 1},
+        {"cryogenic-science-pack", 1},
+        {"promethium-science-pack", 1}
+      },
+      time = 60
+    }
+  },
+    {
     type = "technology",
     name = "field-projector",
     icon = "__advanced-orbital-manufacturing__/graphics/icons/field-projector.png",
@@ -52,7 +83,7 @@ data:extend({
       }
     },
     prerequisites = {
-      "particle-accelerator"
+      "particle-accelerator", "planetary-field-projector"
     },
     unit = {
       count = 4000,

@@ -132,13 +132,14 @@ end
 -- 5. RECIPE OVERRIDES
 -- ==============================================================================
 -- --- EARLY GAME ---
-if data.raw.recipe["crusher"] then
-    data.raw.recipe["crusher"].ingredients = {
+local crusher_recipe = data.raw.recipe["crusher"]
+if crusher_recipe then
+    crusher_recipe.ingredients = {
         {type = "item", name = "iron-plate", amount = 15},
         {type = "item", name = "iron-gear-wheel", amount = 10},
         {type = "item", name = "stone-brick", amount = 10}
     }
-    data.raw.recipe["crusher"].enabled = false
+    crusher_recipe.enabled = false
 end
 
 if data.raw.recipe["lab"] then

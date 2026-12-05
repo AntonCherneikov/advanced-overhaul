@@ -53,28 +53,29 @@ end
 -- ==============================================================================
 -- TIER 2 SPACE PLATFORM FOUNDATION RECIPE
 -- ==============================================================================
-if data.raw.recipe["foundation"] then
-  data.raw.recipe["foundation"].categories = {"metallurgy"}
-  data.raw.recipe["foundation"].energy_required = 10
-  data.raw.recipe["foundation"].allow_productivity = true
-  data.raw.recipe["foundation"].ingredients = {
+local foundation_recipe = data.raw.recipe and data.raw.recipe["foundation"]
+if foundation_recipe then
+  foundation_recipe.categories = {"metallurgy"}
+  foundation_recipe.energy_required = 10
+  foundation_recipe.allow_productivity = true
+  foundation_recipe.ingredients = {
     {type = "item", name = "iridium-clad-plating",    amount = 2},
     {type = "item", name = "beryllium-carbide",       amount = 2},
-    {type = "item", name = "carbon-fiber",            amount = 4}, 
+    {type = "item", name = "carbon-fiber",            amount = 4},
     {type = "item", name = "radiation-baffling-tile", amount = 2}
   }
-  data.raw.recipe["foundation"].results = {
+  foundation_recipe.results = {
     {type = "item", name = "foundation", amount = 2}
   }
-  data.raw.recipe["foundation"].main_product = "foundation"
+  foundation_recipe.main_product = "foundation"
 end
 
 -- ==============================================================================
 -- TIER 2 PLATFORM TILE OVERHAUL (data-updates.lua)
 -- ==============================================================================
-local foundation_tile = data.raw.tile["foundation"]
-local foundation_item = data.raw.item["foundation"]
-local sp_tile = data.raw.tile["space-platform-foundation"]
+local foundation_tile = data.raw.tile and data.raw.tile["foundation"]
+local foundation_item = data.raw.item and data.raw.item["foundation"]
+local sp_tile = data.raw.tile and data.raw.tile["space-platform-foundation"]
 
 if foundation_tile and sp_tile then
   sp_tile.allows_being_covered = true
@@ -100,22 +101,6 @@ if foundation_tile and sp_tile then
 
   foundation_tile.walking_sound = sp_tile.walking_sound
   foundation_tile.build_sound = sp_tile.build_sound
-end
-
-if foundation_item and foundation_item.place_as_tile then
-  foundation_item.weight = 20000
-  foundation_item.stack_size = 100
-  foundation_item.subgroup = "space-platform"
-
-  foundation_item.place_as_tile = {
-    result = "foundation",
-    condition_size = 1,
-    condition = {layers = {}},
-    tile_condition = {
-      "empty-space",
-      "space-platform-foundation"
-    }
-  }
 end
 
 -- ==============================================================================
@@ -359,8 +344,9 @@ if ammo_recipe then
 end
 
 -- 3. Inject the dart recipe into the vanilla Railgun technology
-local tech = data.raw.technology["railgun"]
-if tech and tech.effects then
+local tech = data.raw.technology and data.raw.technology["railgun"]
+if tech then
+  tech.effects = tech.effects or {}
   table.insert(tech.effects, {
     type = "unlock-recipe",
     recipe = "railgun-dart"
