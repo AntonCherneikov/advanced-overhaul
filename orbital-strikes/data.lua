@@ -1163,18 +1163,42 @@ if base_gun and base_gun_item then
         ciws.attack_parameters.range = 48
         ciws.attack_parameters.min_range = 0
     end
+
     -- Deploy 64-direction head into folded state for smooth 360° orientation tracking
     local ciws_deployed = ciws.prepared_animation or ciws.attacking_animation
     if ciws_deployed then
         ciws.folded_animation = table.deepcopy(ciws_deployed)
     end
+
+    -- Tint ONLY the rotating turret head (leaves custom base art 1:1 true color)
     set_tinted_icon(ciws, base_gun, PD_CIWS_TINT)
     tint_pd_graphics(ciws.folded_animation, PD_CIWS_TINT)
     tint_pd_graphics(ciws.preparing_animation, PD_CIWS_TINT)
     tint_pd_graphics(ciws.prepared_animation, PD_CIWS_TINT)
     tint_pd_graphics(ciws.attacking_animation, PD_CIWS_TINT)
     tint_pd_graphics(ciws.folding_animation, PD_CIWS_TINT)
-    tint_pd_graphics(ciws.graphics_set, PD_CIWS_TINT)
+
+    -- Custom CIWS armored base (300x236 @ scale 0.25 == vanilla 150x118 @ scale 0.5)
+    -- If you export at 150x118 instead, change width/height to 150/118 and scale to 0.5
+    ciws.graphics_set = {
+        base_visualisation = {
+            animation = {
+                layers = {
+                    {
+                        filename = "__orbital-strikes__/graphics/entity/orbital-ciws-base.png",
+                        priority = "high",
+                        width = 300,
+                        height = 236,
+                        frame_count = 1,
+                        line_length = 1,
+                        direction_count = 1,
+                        shift = {0.015625, -0.03125}, -- Exact vanilla util.by_pixel(0.5, -1)
+                        scale = 0.25
+                    }
+                }
+            }
+        }
+    }
 
     local ciws_item = table.deepcopy(base_gun_item)
     ciws_item.name = "orbital-ciws-turret"
@@ -1214,7 +1238,38 @@ if base_ram and base_ram_item then
     tint_pd_graphics(ram.prepared_animation, PD_RAM_TINT)
     tint_pd_graphics(ram.attacking_animation, PD_RAM_TINT)
     tint_pd_graphics(ram.folding_animation, PD_RAM_TINT)
-    tint_pd_graphics(ram.graphics_set, PD_RAM_TINT)
+    -- Extract exact vanilla base shift so the geared turret ring lines up 1:1
+    local ram_shift = {0, 0}
+    local orig_vis = base_ram.graphics_set and base_ram.graphics_set.base_visualisation
+    if orig_vis then
+        local first_vis = orig_vis[1] or orig_vis
+        local anim = first_vis and first_vis.animation
+        local first_layer = anim and ((anim.layers and anim.layers[1]) or anim)
+        if first_layer and first_layer.shift then
+            ram_shift = table.deepcopy(first_layer.shift)
+        end
+    end
+
+    -- Custom RAM Interceptor base (update width/height to your exported 2x PNG dimensions)
+    ram.graphics_set = {
+        base_visualisation = {
+            animation = {
+                layers = {
+                    {
+                        filename = "__orbital-strikes__/graphics/entity/orbital-ram-base.png",
+                        priority = "high",
+                        width = 416,  -- Set to your exported PNG width (2x vanilla)
+                        height = 336, -- Set to your exported PNG height (2x vanilla)
+                        frame_count = 1,
+                        line_length = 1,
+                        direction_count = 1,
+                        shift = ram_shift,
+                        scale = 0.25
+                    }
+                }
+            }
+        }
+    }
 
     local ram_item = table.deepcopy(base_ram_item)
     ram_item.name = "orbital-ram-turret"
@@ -1258,8 +1313,25 @@ if base_laser and base_laser_item then
     tint_pd_graphics(aegis.prepared_animation, PD_LASER_TINT)
     tint_pd_graphics(aegis.attacking_animation, PD_LASER_TINT)
     tint_pd_graphics(aegis.folding_animation, PD_LASER_TINT)
-    tint_pd_graphics(aegis.graphics_set, PD_LASER_TINT)
-
+    aegis.graphics_set = {
+        base_visualisation = {
+            animation = {
+                layers = {
+                    {
+                        filename = "__orbital-strikes__/graphics/entity/orbital-laser-defense-base.png",
+                        priority = "high",
+                        width = 276,
+                        height = 208,
+                        frame_count = 1,
+                        line_length = 1,
+                        direction_count = 1,
+                        shift = {-0.015625, 0.0625},
+                        scale = 0.25
+                    }
+                }
+            }
+        }
+    }
     local aegis_item = table.deepcopy(base_laser_item)
     aegis_item.name = "orbital-laser-defense-turret"
     aegis_item.place_result = "orbital-laser-defense-turret"
@@ -1270,23 +1342,59 @@ if base_laser and base_laser_item then
     data:extend({aegis, aegis_item})
 end
 
--- D. INTERCEPT VISUAL PROJECTILES, TRACKING BEAM & PD AUDIO
+-- D. INTERCEPT VISUAL PROJECTILES, THIN RAM SMOKE, TRACKING BEAM & PD AUDIO
+local base_ram_smoke = data.raw["trivial-smoke"]
+    and (data.raw["trivial-smoke"]["light-smoke"] or data.raw["trivial-smoke"]["smoke-fast"])
+if base_ram_smoke then
+    local ram_smoke = table.deepcopy(base_ram_smoke)
+    ram_smoke.name = "orbital-ram-smoke"
+    ram_smoke.color = {r = 0.88, g = 0.90, b = 0.92, a = 0.42} 
+    ram_smoke.affected_by_wind = true
+    ram_smoke.show_when_smoke_off = true
+    ram_smoke.duration = 69           
+    ram_smoke.fade_in_duration = 3
+    ram_smoke.fade_away_duration = 30
+    ram_smoke.spread_duration = 30
+    ram_smoke.start_scale = 0.32      
+    ram_smoke.end_scale = 0.60        
+    ram_smoke.movement_slow_down_factor = 0.95
+    if ram_smoke.animation then
+        ram_smoke.animation.tint = nil
+        if ram_smoke.animation.layers then
+            for _, layer in pairs(ram_smoke.animation.layers) do
+                layer.tint = nil
+            end
+        end
+    end
+    data:extend({ram_smoke})
+end
+
 local base_rocket = data.raw["projectile"]["rocket"]
 if base_rocket then
-    -- CIWS glowing tracer streak (no ground shadow)
     local ciws_tracer = table.deepcopy(base_rocket)
     ciws_tracer.name = "orbital-ciws-tracer"
     ciws_tracer.acceleration = 0
     ciws_tracer.turning_speed_increases_exponentially_with_projectile_speed = false
+    ciws_tracer.rotatable = true
     ciws_tracer.collision_box = {{0, 0}, {0, 0}}
     ciws_tracer.action = nil
     ciws_tracer.final_action = nil
     ciws_tracer.smoke = nil
     ciws_tracer.shadow = nil
-    tint_pd_graphics(ciws_tracer.animation, {r = 1.0, g = 0.85, b = 0.25, a = 1.0})
-    ciws_tracer.light = {intensity = 0.6, size = 4, color = {r = 1.0, g = 0.8, b = 0.2}}
+    ciws_tracer.animation = {
+        filename = "__orbital-strikes__/graphics/entity/orbital-ciws-tracer.png",
+        priority = "high",
+        width = 32,
+        height = 128,
+        frame_count = 1,
+        line_length = 1,
+        direction_count = 1,
+        scale = 0.45,
+        blend_mode = "additive",
+        draw_as_glow = true
+    }
+    ciws_tracer.light = {intensity = 0.5, size = 3, color = {r = 1.0, g = 0.78, b = 0.2}}
 
-    -- RAM counter-missile with heavy white smoke trail
     local ram_missile = table.deepcopy(base_rocket)
     ram_missile.name = "orbital-ram-interceptor"
     ram_missile.acceleration = 0
@@ -1296,16 +1404,15 @@ if base_rocket then
     ram_missile.final_action = nil
     ram_missile.smoke = {
         {
-            name = "orbital-launch-smoke",
-            deviation = {0.15, 0.15},
-            frequency = 1.5,
-            position = {0, 0.5},
+            name = "orbital-ram-smoke",
+            deviation = {0.12, 0.12}, 
+            frequency = 0.9,          
+            position = {0, 0.4},
             starting_frame = 0,
             starting_frame_deviation = 5
         }
     }
 
-    -- Harmless descending warhead decoy (used when warhead is shot down mid-air)
     local decoy_warhead = table.deepcopy(data.raw["projectile"]["atomic-rocket"] or base_rocket)
     decoy_warhead.name = "orbital-intercepted-warhead"
     decoy_warhead.acceleration = 0
@@ -1317,14 +1424,55 @@ if base_rocket then
     data:extend({ciws_tracer, ram_missile, decoy_warhead})
 end
 
+local PD_BEAM_THICKNESS  = 1.2
+local PD_BEAM_OUTER_TINT = {r = 0.10, g = 0.85, b = 1.0, a = 1.0}
+local PD_BEAM_CORE_TINT  = {r = 0.78, g = 0.98, b = 1.0, a = 1.0}
+
+local function scale_pd_beam(node, factor, visited)
+    if type(node) ~= "table" then return end
+    visited = visited or {}
+    if visited[node] then return end
+    visited[node] = true
+
+    if node.filename or node.filenames or node.stripes then
+        node.scale = (node.scale or 1) * factor
+        if node.shift then
+            if node.shift[1] and node.shift[2] then
+                node.shift = {node.shift[1] * factor, node.shift[2] * factor}
+            elseif node.shift.x and node.shift.y then
+                node.shift = {x = node.shift.x * factor, y = node.shift.y * factor}
+            end
+        end
+    end
+
+    for k, v in pairs(node) do
+        if type(v) == "table" and k ~= "tint" and k ~= "shift" then
+            scale_pd_beam(v, factor, visited)
+        end
+    end
+end
+
+local function boost_pd_beam_core(anim, core_tint)
+    if type(anim) ~= "table" or not anim.layers then return end
+    local src_layer = anim.layers[2] or anim.layers[1]
+    if src_layer then
+        local core = table.deepcopy(src_layer)
+        core.tint = core_tint
+        core.blend_mode = "additive"
+        core.draw_as_glow = true
+        table.insert(anim.layers, core)
+    end
+end
+
 local base_beam = data.raw["beam"]["laser-beam"]
 if base_beam then
     local pd_beam = table.deepcopy(base_beam)
     pd_beam.name = "orbital-pd-laser-beam"
     pd_beam.action = nil
     pd_beam.damage_interval = 60
-    pd_beam.random_target_offset = false  -- Locks beam tip dead-center onto the projectile
+    pd_beam.random_target_offset = false
     pd_beam.target_offset = {0, 0}
+    pd_beam.width = (pd_beam.width or 0.5) * PD_BEAM_THICKNESS
     pd_beam.working_sound = {
         sound = {
             filename = "__base__/sound/fight/laser-beam.ogg",
@@ -1336,7 +1484,25 @@ if base_beam then
         fade_out_ticks = 6,
         max_sounds_per_prototype = 3
     }
-    tint_pd_graphics(pd_beam.graphics_set, {r = 0.15, g = 0.9, b = 1.0, a = 1.0})
+
+    tint_pd_graphics(pd_beam.graphics_set, PD_BEAM_OUTER_TINT)
+    scale_pd_beam(pd_beam.graphics_set, PD_BEAM_THICKNESS)
+
+    local b_gs = pd_beam.graphics_set and pd_beam.graphics_set.beam
+    if b_gs then
+        boost_pd_beam_core(b_gs.head, PD_BEAM_CORE_TINT)
+        boost_pd_beam_core(b_gs.tail, PD_BEAM_CORE_TINT)
+        if b_gs.body then
+            if b_gs.body.layers then
+                boost_pd_beam_core(b_gs.body, PD_BEAM_CORE_TINT)
+            else
+                for _, seg in ipairs(b_gs.body) do
+                    boost_pd_beam_core(seg, PD_BEAM_CORE_TINT)
+                end
+            end
+        end
+    end
+
     data:extend({pd_beam})
 end
 

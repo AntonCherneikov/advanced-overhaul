@@ -1,0 +1,15 @@
+{
+  "name": "advanced-artillery",
+  "version": "1.0.2",
+  "title": "Advanced Artillery Payloads",
+  "author": "EquinoxIsWin",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1",
+    "space-age",
+    "advanced-agriculture",
+    "advanced-metallurgy",
+    "? advanced-nuclear"
+  ],
+  "description": "Ported ballistic missile payloads to the artillery system. Includes Napalm shells and a 300% health buff to biter nests for prolonged sieges."
+}
