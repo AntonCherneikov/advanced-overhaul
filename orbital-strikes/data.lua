@@ -4,13 +4,20 @@ local IMAGE_SIZE = 256
 -- HELPER FUNCTIONS
 -- ==========================================
 
-local function make_payload(name, icon_path, order)
+local function make_payload(name, icon_path, belt_path, order)
     return {
         type = "item",
         name = name .. "-payload",
         icon = icon_path,
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
+        pictures = {
+            {
+                filename = belt_path,
+                size = IMAGE_SIZE,
+                scale = 0.125
+            }
+        },
         subgroup = "space-related",
         order = "z-a[" .. order .. "-" .. name .. "]",
         stack_size = 1,
@@ -45,6 +52,19 @@ data:extend({
             }
         },
         audible_distance_modifier = 3.0
+    },
+    {
+        type = "sound",
+        name = "orbital-ion-impact-sound",
+        category = "explosion",
+        aggregation = { max_count = 1, remove = true, count_already_playing = true },
+        audible_distance_modifier = 20,
+        variations = {
+            {
+                filename = "__orbital-strikes__/sounds/mushroom-nuke.ogg",
+                volume = 4.0
+            }
+        }
     }
 })
 
@@ -99,18 +119,132 @@ weapons_bay_item.weight = 100000 -- 10 per rocket
 data:extend({weapons_bay, weapons_bay_item})
 
 -- ==========================================
+-- 1B. DEFINE THE ORBITAL ION-BEAM BAY (6,000 Fluid Storage Tank)
+-- ==========================================
+local ION_FLUID_NAME = "ion-beam" -- Change if using another fluid (e.g. "fusion-plasma")
+
+local empty_sprite = {
+    filename = "__core__/graphics/empty.png",
+    priority = "extra-high",
+    width = 1,
+    height = 1
+}
+
+local ion_bay_sprite = {
+    layers = {
+        {
+            filename = "__orbital-strikes__/graphics/entity/ion-beam-bay.png",
+            priority = "extra-high",
+            width = 256,
+            height = 256,
+            shift = {0, 0},
+            scale = 0.55 -- Matches orbital-weapons-bay 4x4 footprint
+        }
+    }
+}
+
+local ion_bay = table.deepcopy(data.raw["storage-tank"]["storage-tank"])
+ion_bay.name = "ion-beam-bay"
+ion_bay.surface_conditions = nil -- Allow placement on Space Platforms
+ion_bay.icons = nil
+ion_bay.icon = "__orbital-strikes__/graphics/entity/ion-beam-bay.png"
+ion_bay.icon_size = 256
+ion_bay.icon_mipmaps = 1
+ion_bay.minable = {mining_time = 0.5, result = "ion-beam-bay"}
+ion_bay.max_health = 2000
+
+-- Capped to 3 simultaneous voices so rows of bays never starve other game sounds
+ion_bay.working_sound = {
+    sound = {
+        filename = "__space-age__/sound/entity/electromagnetic-plant/electromagnetic-plant-loop.ogg",
+        volume = 0.55,
+        speed = 0.65
+    },
+    idle_sound = {
+        filename = "__base__/sound/substation.ogg",
+        volume = 0.35
+    },
+    match_volume_to_activity = true,
+    max_sounds_per_prototype = 3,
+    audible_distance_modifier = 0.6,
+    fade_in_ticks = 15,
+    fade_out_ticks = 20
+}
+
+-- 4x4 Footprint (matches orbital-weapons-bay)
+ion_bay.collision_box = {{-1.9, -1.9}, {1.9, 1.9}}
+ion_bay.selection_box = {{-2.0, -2.0}, {2.0, 2.0}}
+ion_bay.two_direction_only = false
+
+-- 6,000-unit Ion Beam fluid box (aligned pass-through pairs; R/H/V shifts alignment)
+ion_bay.fluid_box = {
+    volume = 6000,
+    filter = ION_FLUID_NAME,
+    pipe_covers = pipecoverspictures(),
+    pipe_connections = {
+        {flow_direction = "input-output", direction = defines.direction.north, position = {-0.5, -1.5}},
+        {flow_direction = "input-output", direction = defines.direction.south, position = {-0.5,  1.5}},
+        {flow_direction = "input-output", direction = defines.direction.east,  position = { 1.5, -0.5}},
+        {flow_direction = "input-output", direction = defines.direction.west,  position = {-1.5, -0.5}}
+    }
+}
+
+-- Hide vanilla tank window/fluid overlays and use custom 256x256 sprite in all orientations
+ion_bay.window_bounding_box = {{0, 0}, {0, 0}}
+ion_bay.pictures = {
+    picture = {
+        north = ion_bay_sprite,
+        east  = ion_bay_sprite,
+        south = ion_bay_sprite,
+        west  = ion_bay_sprite
+    },
+    window_background = table.deepcopy(empty_sprite),
+    fluid_background  = table.deepcopy(empty_sprite),
+    flow_sprite       = table.deepcopy(empty_sprite),
+    gas_flow = {
+        filename = "__core__/graphics/empty.png",
+        priority = "extra-high",
+        width = 1,
+        height = 1,
+        frame_count = 1,
+        line_length = 1
+    }
+}
+
+-- Compact Alt-mode fluid badge tucked below the glowing bore
+ion_bay.icon_draw_specification = {
+    scale = 0.45,
+    shift = {0, 0.9}
+}
+
+-- Item definition
+local ion_bay_item = table.deepcopy(data.raw["item"]["storage-tank"])
+ion_bay_item.name = "ion-beam-bay"
+ion_bay_item.place_result = "ion-beam-bay"
+ion_bay_item.icons = nil
+ion_bay_item.icon = "__orbital-strikes__/graphics/entity/ion-beam-bay.png"
+ion_bay_item.icon_size = 256
+ion_bay_item.icon_mipmaps = 1
+ion_bay_item.subgroup = "space-related"
+ion_bay_item.order = "a[items]-b[ion-beam-bay]"
+ion_bay_item.stack_size = 10
+ion_bay_item.weight = 100000 -- 10 per rocket, matches orbital-weapons-bay
+
+data:extend({ion_bay, ion_bay_item})
+
+-- ==========================================
 -- 2. PAYLOADS & SINGLE SPAWNABLE DESIGNATOR
 -- ==========================================
 
 data:extend({
-    make_payload("nuclear", "__orbital-strikes__/graphics/technology/nuclear-missile.png", "a"),
-    make_payload("cluster-munition", "__orbital-strikes__/graphics/technology/cluster-munition.png", "b"),
-    make_payload("chemical", "__orbital-strikes__/graphics/technology/chemical-missile.png", "c"),
-    make_payload("emp", "__orbital-strikes__/graphics/technology/emp-missile.png", "d"),
-    make_payload("tungsten", "__orbital-strikes__/graphics/technology/tungsten-rod.png", "e"),
-    make_payload("mirv", "__orbital-strikes__/graphics/technology/MIRV.png", "f"),
-    make_payload("plague", "__orbital-strikes__/graphics/technology/plague-missile.png", "g"),
-    make_payload("orbital-laser", "__orbital-strikes__/graphics/technology/orbital-laser-payload.png", "h"),
+    make_payload("nuclear",          "__orbital-strikes__/graphics/technology/nuclear-missile-icon.png",  "__orbital-strikes__/graphics/technology/nuclear-missile.png",  "a"),
+    make_payload("cluster-munition", "__orbital-strikes__/graphics/technology/cluster-munition-icon.png", "__orbital-strikes__/graphics/technology/cluster-munition.png", "b"),
+    make_payload("chemical",         "__orbital-strikes__/graphics/technology/chemical-missile-icon.png", "__orbital-strikes__/graphics/technology/chemical-missile.png", "c"),
+    make_payload("emp",              "__orbital-strikes__/graphics/technology/emp-missile-icon.png",      "__orbital-strikes__/graphics/technology/emp-missile.png",      "d"),
+    make_payload("tungsten",         "__orbital-strikes__/graphics/technology/tungsten-rod-icon.png",     "__orbital-strikes__/graphics/technology/tungsten-rod.png",     "e"),
+    make_payload("mirv",             "__orbital-strikes__/graphics/technology/mirv-icon.png",             "__orbital-strikes__/graphics/technology/mirv.png",             "f"),
+    make_payload("plague",           "__orbital-strikes__/graphics/technology/plague-missile-icon.png",   "__orbital-strikes__/graphics/technology/plague-missile.png",   "g"),
+    make_payload("orbital-laser",    "__orbital-strikes__/graphics/technology/orbital-laser-payload-icon.png", "__orbital-strikes__/graphics/technology/orbital-laser-payload.png", "h"),
 
     -- Virtual targeting tool: zero inventory clutter, works in Remote View, zero entity-collection lag
     {
@@ -136,7 +270,7 @@ data:extend({
         }
     },
 
--- Shortcut bar button (always available; HUD shows unlocked/loaded payloads)
+    -- Shortcut bar button (always available; HUD shows unlocked/loaded payloads)
     {
         type = "shortcut",
         name = "give-orbital-strike-designator",
@@ -624,12 +758,14 @@ end
 if data.raw["smoke-with-trigger"]["poison-cloud"] then
     local plague_cloud = table.deepcopy(data.raw["smoke-with-trigger"]["poison-cloud"])
     plague_cloud.name = "plague-cloud"
+    plague_cloud.action = nil -- Damage is handled by plague_decay in control.lua (avoids 40x redundant C++ area scans)
     if plague_cloud.created_smoke then plague_cloud.created_smoke.smoke_name = "plague-smoke" end
     apply_tint(plague_cloud, {r = 0.8, g = 1.0, b = 0.1, a = 0.8})
     data:extend({plague_cloud})
 
     local plague_burst = table.deepcopy(data.raw["smoke-with-trigger"]["poison-cloud"])
     plague_burst.name = "plague-burst-cloud"
+    plague_burst.action = nil
     if plague_burst.created_smoke then plague_burst.created_smoke.smoke_name = "plague-smoke" end
     apply_tint(plague_burst, {r = 0.8, g = 1.0, b = 0.1, a = 0.8})
     data:extend({plague_burst})
@@ -658,8 +794,7 @@ data:extend({
             blend_mode = "additive",
             scale = 3
         }},
-        light = {intensity = 2, size = 50, color = {r = 0.2, g = 0.5, b = 1.0}},
-        sound = make_custom_sound("mushroom-nuke.ogg")
+        light = {intensity = 2, size = 50, color = {r = 0.2, g = 0.5, b = 1.0}}
     },
     {
         type = "explosion",
@@ -671,13 +806,91 @@ data:extend({
             width = 110,
             height = 1871,
             frame_count = 1,
-            repeat_count = 60,
-            animation_speed = 1,
+            repeat_count = 60,     -- 60 / 0.5 = 120 ticks (2.0s ground burn)
+            animation_speed = 0.5,
             blend_mode = "additive",
             scale = 2,
             shift = {0, -58.5}
         }},
-        light = {intensity = 3, size = 30, color = {r = 0.2, g = 0.5, b = 1.0}}
+        light = {intensity = 3, size = 30, color = {r = 0.2, g = 0.5, b = 1.0}},
+        working_sound = {
+            sound = {
+                filename = "__base__/sound/fight/laser-beam.ogg",
+                volume = 1.0,
+                speed = 0.55,
+                audible_distance_modifier = 3.0
+            },
+            fade_in_ticks = 4,
+            fade_out_ticks = 12,
+            max_sounds_per_prototype = 2
+        }
+    },
+    {
+        type = "explosion",
+        name = "orbital-ion-bay-beam-visual",
+        flags = {"not-on-map"},
+        animations = {{
+            filename = "__orbital-strikes__/graphics/entity/IonBeam.png",
+            priority = "extra-high",
+            width = 110,
+            height = 1871,
+            frame_count = 1,
+            repeat_count = 54,     -- 54 / 0.1 = 540 ticks (9.0s continuous beam in orbit)
+            animation_speed = 0.1,
+            blend_mode = "additive",
+            scale = 0.9,
+            shift = {0, -24.5}
+        }},
+        light = {intensity = 3, size = 24, color = {r = 0.2, g = 0.8, b = 1.0}},
+        working_sound = {
+            sound = {
+                filename = "__orbital-strikes__/sounds/ion-bay-fire.ogg",
+                volume = 1.5,
+                audible_distance_modifier = 3.0
+            },
+            fade_in_ticks = 5,
+            fade_out_ticks = 15,
+            max_sounds_per_prototype = 3
+        }
+    },
+    {
+        type = "delayed-active-trigger",
+        name = "orbital-ion-strike-trigger",
+        delay = 360, -- 6.0s after beacon lands at t=3.0s -> impacts at exact t=9.0s
+        action = {
+            type = "direct",
+            action_delivery = {
+                type = "instant",
+                target_effects = {
+                    {
+                        type = "play-sound",
+                        play_on_target_position = true,
+                        sound = make_custom_sound("mushroom-nuke.ogg")
+                    },
+                    { type = "create-entity", entity_name = "custom-ion-beam-visual" },
+                    { type = "create-entity", entity_name = "custom-ion-explosion" },
+                    { type = "create-entity", entity_name = "huge-scorchmark", check_buildability = true },
+                    -- Native C++ 50-tile laser AoE damage (replaces unfiltered Lua entity scan)
+                    {
+                        type = "nested-result",
+                        action = {
+                            type = "area",
+                            radius = 50,
+                            action_delivery = {
+                                type = "instant",
+                                target_effects = {
+                                    {
+                                        type = "damage",
+                                        damage = {amount = 100000, type = "laser"}
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    { type = "script", effect_id = "orbital-ion-strike" }
+                }
+            }
+        }
     }
 })
 
@@ -700,6 +913,22 @@ data:extend({
         },
         results = {
             {type = "item", name = "orbital-weapons-bay", amount = 1}
+        }
+    },
+    {
+        type = "recipe",
+        name = "ion-beam-bay",
+        energy_required = 45,
+        enabled = false,
+        ingredients = {
+            {type = "item", name = "orbital-weapons-bay", amount = 1},
+            {type = "item", name = "tungsten-plate", amount = 100},
+            {type = "item", name = "supercapacitor", amount = 50},
+            {type = "item", name = "superconductor", amount = 50},
+            {type = "item", name = "quantum-processor", amount = 25}
+        },
+        results = {
+            {type = "item", name = "ion-beam-bay", amount = 1}
         }
     },
     {
@@ -850,7 +1079,7 @@ data:extend({
     {
         type = "technology",
         name = "tech-chemical-missile",
-        icon = "__orbital-strikes__/graphics/technology/chemical-missile.png",
+        icon = "__orbital-strikes__/graphics/technology/chemical-missile-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"ballistic-missile-platform", "military-3", "rocketry"},
@@ -874,7 +1103,7 @@ data:extend({
     {
         type = "technology",
         name = "tech-plague-missile",
-        icon = "__orbital-strikes__/graphics/technology/plague-missile.png",
+        icon = "__orbital-strikes__/graphics/technology/plague-missile-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"ballistic-missile-platform", "military-4", "agricultural-science-pack"},
@@ -899,7 +1128,7 @@ data:extend({
     {
         type = "technology",
         name = "tech-cluster-munitions",
-        icon = "__orbital-strikes__/graphics/technology/cluster-munition.png",
+        icon = "__orbital-strikes__/graphics/technology/cluster-munition-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"ballistic-missile-platform", "military-4"},
@@ -923,7 +1152,7 @@ data:extend({
     {
         type = "technology",
         name = "tech-emp-missile",
-        icon = "__orbital-strikes__/graphics/technology/emp-missile.png",
+        icon = "__orbital-strikes__/graphics/technology/emp-missile-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"ballistic-missile-platform", "military-4", "electromagnetic-science-pack", "atomic-bomb-tech"},
@@ -948,7 +1177,7 @@ data:extend({
     {
         type = "technology",
         name = "tech-nuclear-missile",
-        icon = "__orbital-strikes__/graphics/technology/nuclear-missile.png",
+        icon = "__orbital-strikes__/graphics/technology/nuclear-missile-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"ballistic-missile-platform", "military-4"},
@@ -972,7 +1201,7 @@ data:extend({
     {
         type = "technology",
         name = "tech-tungsten-rod",
-        icon = "__orbital-strikes__/graphics/technology/tungsten-rod.png",
+        icon = "__orbital-strikes__/graphics/technology/tungsten-rod-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"ballistic-missile-platform", "military-4", "tungsten-carbide"},
@@ -997,7 +1226,7 @@ data:extend({
     {
         type = "technology",
         name = "tech-mirv",
-        icon = "__orbital-strikes__/graphics/technology/MIRV.png",
+        icon = "__orbital-strikes__/graphics/technology/mirv-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"ballistic-missile-platform", "military-4", "tech-nuclear-missile"},
@@ -1021,12 +1250,13 @@ data:extend({
     {
         type = "technology",
         name = "tech-orbital-laser",
-        icon = "__orbital-strikes__/graphics/technology/orbital-laser-payload.png",
+		icon = "__orbital-strikes__/graphics/technology/orbital-laser-payload-icon.png",
         icon_size = IMAGE_SIZE,
         icon_mipmaps = 1,
         prerequisites = {"tech-emp-missile", "quantum-processor", "fusion-reactor"},
         effects = {
-            {type = "unlock-recipe", recipe = "orbital-laser-payload"}
+            {type = "unlock-recipe", recipe = "orbital-laser-payload"},
+            {type = "unlock-recipe", recipe = "ion-beam-bay"}
         },
         unit = {
             count = 10000,
@@ -1178,8 +1408,6 @@ if base_gun and base_gun_item then
     tint_pd_graphics(ciws.attacking_animation, PD_CIWS_TINT)
     tint_pd_graphics(ciws.folding_animation, PD_CIWS_TINT)
 
-    -- Custom CIWS armored base (300x236 @ scale 0.25 == vanilla 150x118 @ scale 0.5)
-    -- If you export at 150x118 instead, change width/height to 150/118 and scale to 0.5
     ciws.graphics_set = {
         base_visualisation = {
             animation = {
@@ -1192,7 +1420,7 @@ if base_gun and base_gun_item then
                         frame_count = 1,
                         line_length = 1,
                         direction_count = 1,
-                        shift = {0.015625, -0.03125}, -- Exact vanilla util.by_pixel(0.5, -1)
+                        shift = {0.015625, -0.03125},
                         scale = 0.25
                     }
                 }
@@ -1227,7 +1455,7 @@ if base_ram and base_ram_item then
         ram.attack_parameters.ammo_category = "rocket"
         ram.attack_parameters.ammo_categories = nil
     end
-    -- Deploy 64-direction launcher into folded state for smooth 360° orientation tracking
+
     local ram_deployed = ram.prepared_animation or ram.attacking_animation
     if ram_deployed then
         ram.folded_animation = table.deepcopy(ram_deployed)
@@ -1238,7 +1466,7 @@ if base_ram and base_ram_item then
     tint_pd_graphics(ram.prepared_animation, PD_RAM_TINT)
     tint_pd_graphics(ram.attacking_animation, PD_RAM_TINT)
     tint_pd_graphics(ram.folding_animation, PD_RAM_TINT)
-    -- Extract exact vanilla base shift so the geared turret ring lines up 1:1
+
     local ram_shift = {0, 0}
     local orig_vis = base_ram.graphics_set and base_ram.graphics_set.base_visualisation
     if orig_vis then
@@ -1250,7 +1478,6 @@ if base_ram and base_ram_item then
         end
     end
 
-    -- Custom RAM Interceptor base (update width/height to your exported 2x PNG dimensions)
     ram.graphics_set = {
         base_visualisation = {
             animation = {
@@ -1258,8 +1485,8 @@ if base_ram and base_ram_item then
                     {
                         filename = "__orbital-strikes__/graphics/entity/orbital-ram-base.png",
                         priority = "high",
-                        width = 416,  -- Set to your exported PNG width (2x vanilla)
-                        height = 336, -- Set to your exported PNG height (2x vanilla)
+                        width = 416,
+                        height = 336,
                         frame_count = 1,
                         line_length = 1,
                         direction_count = 1,
@@ -1302,7 +1529,7 @@ if base_laser and base_laser_item then
         aegis.attack_parameters.range = 72
         aegis.attack_parameters.min_range = 0
     end
-    -- Deploy 64-direction emitter into folded state for smooth 360° orientation tracking
+
     local aegis_deployed = aegis.prepared_animation or aegis.attacking_animation
     if aegis_deployed then
         aegis.folded_animation = table.deepcopy(aegis_deployed)
@@ -1332,6 +1559,7 @@ if base_laser and base_laser_item then
             }
         }
     }
+
     local aegis_item = table.deepcopy(base_laser_item)
     aegis_item.name = "orbital-laser-defense-turret"
     aegis_item.place_result = "orbital-laser-defense-turret"
@@ -1342,21 +1570,21 @@ if base_laser and base_laser_item then
     data:extend({aegis, aegis_item})
 end
 
--- D. INTERCEPT VISUAL PROJECTILES, THIN RAM SMOKE, TRACKING BEAM & PD AUDIO
+-- D. INTERCEPT VISUAL PROJECTILES, TARGETING BEACON, RAM SMOKE, TRACKING BEAM & PD AUDIO
 local base_ram_smoke = data.raw["trivial-smoke"]
     and (data.raw["trivial-smoke"]["light-smoke"] or data.raw["trivial-smoke"]["smoke-fast"])
 if base_ram_smoke then
     local ram_smoke = table.deepcopy(base_ram_smoke)
     ram_smoke.name = "orbital-ram-smoke"
-    ram_smoke.color = {r = 0.88, g = 0.90, b = 0.92, a = 0.42} 
+    ram_smoke.color = {r = 0.88, g = 0.90, b = 0.92, a = 0.42}
     ram_smoke.affected_by_wind = true
     ram_smoke.show_when_smoke_off = true
-    ram_smoke.duration = 69           
+    ram_smoke.duration = 69
     ram_smoke.fade_in_duration = 3
     ram_smoke.fade_away_duration = 30
     ram_smoke.spread_duration = 30
-    ram_smoke.start_scale = 0.32      
-    ram_smoke.end_scale = 0.60        
+    ram_smoke.start_scale = 0.32
+    ram_smoke.end_scale = 0.60
     ram_smoke.movement_slow_down_factor = 0.95
     if ram_smoke.animation then
         ram_smoke.animation.tint = nil
@@ -1405,11 +1633,42 @@ if base_rocket then
     ram_missile.smoke = {
         {
             name = "orbital-ram-smoke",
-            deviation = {0.12, 0.12}, 
-            frequency = 0.9,          
+            deviation = {0.12, 0.12},
+            frequency = 0.9,
             position = {0, 0.4},
             starting_frame = 0,
             starting_frame_deviation = 5
+        }
+    }
+
+    -- Descending Ion Targeting Beacon Missile (lands on planet at t=3s)
+    local beacon_missile = table.deepcopy(base_rocket)
+    beacon_missile.name = "orbital-beacon-missile"
+    beacon_missile.acceleration = 0
+    beacon_missile.turning_speed_increases_exponentially_with_projectile_speed = false
+    beacon_missile.collision_box = {{0, 0}, {0, 0}}
+    beacon_missile.action = {
+        type = "direct",
+        action_delivery = {
+            type = "instant",
+            target_effects = {
+                -- Bigger tactile landing puff at t = 3.0s (no damage)
+                {
+                    type = "create-entity",
+                    entity_name = "big-artillery-explosion"
+                },
+                -- Queue the full t = 9.0s beam + impact + damage + EMP on this surface
+                {
+                    type = "nested-result",
+                    action = {
+                        type = "direct",
+                        action_delivery = {
+                            type = "delayed",
+                            delayed_trigger = "orbital-ion-strike-trigger"
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1421,7 +1680,7 @@ if base_rocket then
     decoy_warhead.action = nil
     decoy_warhead.final_action = nil
 
-    data:extend({ciws_tracer, ram_missile, decoy_warhead})
+    data:extend({ciws_tracer, ram_missile, beacon_missile, decoy_warhead})
 end
 
 local PD_BEAM_THICKNESS  = 1.2
@@ -1510,10 +1769,13 @@ data:extend({
     {
         type = "sound",
         name = "orbital-ciws-shot-sound",
-        aggregation = { max_count = 3, remove = true, count_already_playing = true },
+        aggregation = { max_count = 6, remove = true, count_already_playing = true },
         audible_distance_modifier = 1.8,
         variations = {
-            { filename = "__base__/sound/fight/heavy-gunshot-1.ogg", volume = 0.45, speed = 1.65 }
+            { filename = "__base__/sound/fight/heavy-gunshot-1.ogg", volume = 0.42, speed = 2.15 },
+            { filename = "__base__/sound/fight/heavy-gunshot-2.ogg", volume = 0.40, speed = 2.35 },
+            { filename = "__base__/sound/fight/heavy-gunshot-3.ogg", volume = 0.44, speed = 2.05 },
+            { filename = "__base__/sound/fight/heavy-gunshot-4.ogg", volume = 0.41, speed = 2.45 }
         }
     }
 })

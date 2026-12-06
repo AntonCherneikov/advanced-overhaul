@@ -12,6 +12,16 @@ local TWO_PI = math.pi * 2
 
 local DESIGNATOR_NAME = "orbital-strike-designator"
 local HUD_FRAME_NAME = "orbital_strike_hud"
+local ION_BAY_NAME = "ion-beam-bay"
+local ION_FLUID_NAME = "ion-beam"
+local ION_COST_PER_SHOT = 1000
+local ION_BEACON_LAND_TICKS = 180 -- 3s from click until beacon lands on planet
+local ION_CHARGE_TICKS = 540      -- 9s ion bay beam charge time until ground impact
+
+local ORBIT_BAY_NAMES = {
+    "orbital-weapons-bay",
+    ION_BAY_NAME
+}
 
 local PAYLOAD_LIST = {
     {strike = "tungsten",         payload = "tungsten-payload",         label = "Tungsten Rod"},
@@ -65,11 +75,13 @@ local PD_TURRET_NAMES = {
 }
 
 local PD_MAX_SEARCH_RADIUS = 96
-local PD_CIWS_SHOT_INTERVAL = 2   -- 30 rounds/sec tracer stream
-local PD_CIWS_MAX_SHOTS = 75      -- Sustains tracers across the full ~2.2s descent
+local PD_LASER_TRACK_INTERVAL = 2 -- 30 Hz smooth beam & turret tracking
+local PD_CIWS_SHOT_INTERVAL = 2   -- 15 rounds/sec tracer stream (50% fewer tracer entities)
+local PD_CIWS_MAX_SHOTS = 65      -- Sustains tracers across the full ~2.5s descent
 local PD_CIWS_TRACER_SPEED = 2.8
 local PD_RAM_TRACK_INTERVAL = 2   -- 30 Hz launcher tracking
 local PD_RAM_BASE_SPEED = 1.20    -- Slower, more dramatic rising smoke arc
+local MAX_PLAGUE_BURST_CLOUDS = 20
 
 local PD_SPECS = {
     ["orbital-ciws-turret"] = {
@@ -134,6 +146,9 @@ local WARHEAD_PROFILES = {
     ["tungsten"]         = {ehp = 2500, ballistic_mult = 0.5, descent_speed = 1.35}
 }
 
+-- Lazily cached runtime check (avoids calling helpers.is_valid_sound_path in hot loops)
+local cached_ciws_sound_valid = nil
+
 -- Forward declaration for dynamic on_tick registration
 local on_strike_tick
 
@@ -194,25 +209,32 @@ local function is_holding_designator(player)
     return false
 end
 
-local function tally_orbit_payloads(force, surface_name)
+-- Single-pass platform scan for both payloads and ion-beam charge
+local function tally_orbit_assets(force, surface_name)
     local counts = {}
+    local ion_total = 0
     for _, platform in pairs(force.platforms) do
         if platform.space_location and platform.space_location.name == surface_name then
             local p_surf = platform.surface
             if p_surf and p_surf.valid then
-                local bays = p_surf.find_entities_filtered({
-                    name = "orbital-weapons-bay",
+                local entities = p_surf.find_entities_filtered({
+                    name = ORBIT_BAY_NAMES,
                     force = force
                 })
-                for i = 1, #bays do
-                    local inv = bays[i].get_inventory(defines.inventory.chest)
-                    if inv then
-                        local contents = inv.get_contents()
-                        for j = 1, #contents do
-                            local item = contents[j]
-                            local s_type = PAYLOAD_TO_STRIKE[item.name]
-                            if s_type then
-                                counts[s_type] = (counts[s_type] or 0) + item.count
+                for i = 1, #entities do
+                    local ent = entities[i]
+                    if ent.name == ION_BAY_NAME then
+                        ion_total = ion_total + ent.get_fluid_count(ION_FLUID_NAME)
+                    else
+                        local inv = ent.get_inventory(defines.inventory.chest)
+                        if inv then
+                            local contents = inv.get_contents()
+                            for j = 1, #contents do
+                                local item = contents[j]
+                                local s_type = PAYLOAD_TO_STRIKE[item.name]
+                                if s_type then
+                                    counts[s_type] = (counts[s_type] or 0) + item.count
+                                end
                             end
                         end
                     end
@@ -220,7 +242,7 @@ local function tally_orbit_payloads(force, surface_name)
             end
         end
     end
-    return counts
+    return counts, m_floor(ion_total)
 end
 
 local function destroy_hud(player)
@@ -232,10 +254,21 @@ local function destroy_hud(player)
     if old_screen and old_screen.valid then
         old_screen.destroy()
     end
+    if storage.hud_open then
+        storage.hud_open[player.index] = nil
+    end
 end
 
 local function refresh_hud(player)
     if not player or not player.valid then return end
+
+    local hud_open = storage.hud_open
+    if not is_holding_designator(player) then
+        if hud_open and hud_open[player.index] then
+            destroy_hud(player)
+        end
+        return
+    end
 
     local prev_loc = nil
     local existing = player.gui.screen[HUD_FRAME_NAME]
@@ -244,7 +277,6 @@ local function refresh_hud(player)
     end
 
     destroy_hud(player)
-    if not is_holding_designator(player) then return end
 
     local surface = player.surface
     local frame = player.gui.screen.add({
@@ -252,6 +284,11 @@ local function refresh_hud(player)
         name = HUD_FRAME_NAME,
         direction = "vertical"
     })
+    if not hud_open then
+        hud_open = {}
+        storage.hud_open = hud_open
+    end
+    hud_open[player.index] = true
 
     local titlebar = frame.add({
         type = "flow",
@@ -280,7 +317,7 @@ local function refresh_hud(player)
         return
     end
 
-    local counts = tally_orbit_payloads(player.force, surface.name)
+    local counts, ion_fluid_total = tally_orbit_assets(player.force, surface.name)
     local selected_map = storage.selected_payload
     if not selected_map then
         selected_map = {}
@@ -342,13 +379,20 @@ local function refresh_hud(player)
 
         if count > 0 or unlocked or selected == entry.strike then
             shown = shown + 1
+
+            local tip = entry.label .. " (" .. count .. " in orbit above " .. surface.name .. ")"
+            if entry.strike == "orbital-laser" then
+                tip = tip .. "\nIon Beam Charge: " .. ion_fluid_total .. " / " .. ION_COST_PER_SHOT .. " per shot"
+            end
+            tip = tip .. "\nClick to arm  |  Shift + O to cycle"
+
             row.add({
                 type = "sprite-button",
                 sprite = "item/" .. entry.payload,
                 style = "slot_button",
                 toggled = (selected == entry.strike),
                 number = count,
-                tooltip = entry.label .. " (" .. count .. " in orbit above " .. surface.name .. ")\nClick to arm  |  Shift + O to cycle",
+                tooltip = tip,
                 tags = {orbital_strike_type = entry.strike}
             })
         end
@@ -385,9 +429,11 @@ local function init_storage()
     storage.pending_task_count = storage.pending_task_count or 0
     storage.emp_reboot_ticks = storage.emp_reboot_ticks or {}
     storage.selected_payload = storage.selected_payload or {}
+    storage.hud_open = storage.hud_open or {}
     storage.pd_cooldowns = storage.pd_cooldowns or {}
     storage.mirv_emp_pending = storage.mirv_emp_pending or {}
     storage.next_mirv_id = storage.next_mirv_id or 1
+    storage.ion_impact_forces = storage.ion_impact_forces or {}
 
     for uid, ready_tick in pairs(storage.pd_cooldowns) do
         if ready_tick <= game.tick then
@@ -441,6 +487,7 @@ local function init_storage()
     end
 
     for _, player in pairs(game.players) do
+        destroy_hud(player)
         refresh_hud(player)
     end
 
@@ -475,6 +522,9 @@ script.on_event(defines.events.on_player_removed, function(event)
     if storage.selected_payload then
         storage.selected_payload[event.player_index] = nil
     end
+    if storage.hud_open then
+        storage.hud_open[event.player_index] = nil
+    end
 end)
 
 script.on_event(defines.events.on_gui_click, function(event)
@@ -498,7 +548,7 @@ script.on_event("cycle-orbital-strike-payload", function(event)
     local surface = player.surface
     if not surface or not surface.valid or surface.platform then return end
 
-    local counts = tally_orbit_payloads(player.force, surface.name)
+    local counts = tally_orbit_assets(player.force, surface.name)
     local loaded = {}
     for i = 1, #PAYLOAD_LIST do
         local s_type = PAYLOAD_LIST[i].strike
@@ -611,6 +661,7 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
     local beam_name = prototypes.entity["orbital-pd-laser-beam"] and "orbital-pd-laser-beam" or "electric-beam"
     local has_ciws_tracer = prototypes.entity["orbital-ciws-tracer"] ~= nil
     local has_ram_missile = prototypes.entity["orbital-ram-interceptor"] ~= nil
+    local has_warhead = (warhead ~= nil and warhead.valid)
 
     local init_vx = (end_pos.x - start_pos.x) / dur
     local init_vy = (end_pos.y - start_pos.y) / dur
@@ -623,8 +674,7 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
         local tier = entry.tier
 
         if tier == "laser" then
-            local initial_target = (warhead and warhead.valid) and warhead.position or start_pos
-            -- Snap quickly toward target on lock-on so beam exits the emitter cleanly
+            local initial_target = has_warhead and warhead.position or start_pos
             local ori = slew_turret_toward(turret, initial_target, spec.turn_speed * 2)
             local src_pos = get_turret_muzzle(t_pos, ori, spec.muzzle_dist, spec.muzzle_y_offset)
 
@@ -636,12 +686,12 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
                 duration = dur + 5
             })
             if beam and beam.valid then
-                schedule_task(tick + 1, {
+                schedule_task(tick + PD_LASER_TRACK_INTERVAL, {
                     strike_type = "pd_track_laser",
                     surface = surface,
                     turret = turret,
                     turret_pos = t_pos,
-                    turn_speed = spec.turn_speed,
+                    turn_step = spec.turn_speed * PD_LASER_TRACK_INTERVAL,
                     muzzle_dist = spec.muzzle_dist,
                     muzzle_y_offset = spec.muzzle_y_offset,
                     beam = beam,
@@ -654,7 +704,7 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
             end
 
         elseif tier == "ciws" and has_ciws_tracer then
-            local initial_target = (warhead and warhead.valid) and warhead.position or start_pos
+            local initial_target = has_warhead and warhead.position or start_pos
             slew_turret_toward(turret, initial_target, spec.turn_speed * 2)
 
             schedule_task(tick + 1, {
@@ -707,7 +757,7 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
                 })
                 launched = true
             else
-                local initial_target = (warhead and warhead.valid) and warhead.position or start_pos
+                local initial_target = has_warhead and warhead.position or start_pos
                 slew_turret_toward(turret, initial_target, spec.turn_speed * 2)
             end
 
@@ -780,8 +830,11 @@ local function evaluate_orbital_intercept(surface, target_pos, attacker_force, p
                 local dy = turret.position.y - target_pos.y
                 if (dx * dx + dy * dy) <= spec.range_sq then
                     local uid = turret.unit_number
-                    local ready_at = uid and cooldowns[uid] or 0
-                    if tick >= ready_at then
+                    local ready_at = uid and cooldowns[uid] or nil
+                    if not ready_at or tick >= ready_at then
+                        if ready_at then
+                            cooldowns[uid] = nil -- Prune expired entry
+                        end
                         if spec.tier == "ram" then
                             ram_ready[#ram_ready + 1] = turret
                         elseif spec.tier == "laser" then
@@ -854,7 +907,6 @@ local function evaluate_orbital_intercept(surface, target_pos, attacker_force, p
     }
 
     if remaining_ehp <= 0 then
-        -- Warhead destroyed mid-air: fly harmless decoy along real trajectory to intercept altitude
         local spawn_pos = custom_spawn_pos or {x = target_pos.x, y = target_pos.y - 115}
         local frac = 0.72
         local intercept_pos = {
@@ -924,19 +976,18 @@ local function execute_emp_blackout(surface, pos, force, inner_r, outer_r, curre
         end
     end
 
-    -- 2. Full EMP: crater-to-enemy lightning arcs + biological unit stun
+    -- 2. Full EMP: crater-to-enemy lightning arcs + biological unit stun (C++ force filtered)
     if full_emp_visuals and inner_r and inner_r > 0 then
         local enemies = surface.find_entities_filtered({
             position = pos,
-            radius = inner_r
+            radius = inner_r,
+            force = force_name ~= "" and {force_name, "neutral"} or "neutral",
+            invert = true
         })
         local beams_drawn = 0
         for i = 1, #enemies do
             local target = enemies[i]
-            if target.valid and target.health and target.health > 0
-                and target.force.name ~= force_name
-                and target.force.name ~= "neutral" then
-
+            if target.valid and target.health and target.health > 0 then
                 if beams_drawn < 40 then
                     beams_drawn = beams_drawn + 1
                     surface.create_entity({
@@ -1078,52 +1129,147 @@ script.on_event(defines.events.on_player_selected_area, function(event)
 
     local info = STRIKE_TO_INFO[strike_type]
     local payload_name = info.payload
-    local payload_found = false
+    local needs_ion_fluid = (strike_type == "orbital-laser")
+
+    local found_bay = nil
+    local found_inv = nil
+    local found_quality = nil
+    local found_platform_surface = nil
     local firing_platform_name = ""
+
+    local orbit_ion_bays = {}
+    local total_ion_fluid = 0
+    local primary_ion_bay = nil
+    local primary_ion_amount = -1
 
     for _, platform in pairs(player.force.platforms) do
         if platform.space_location and platform.space_location.name == surface.name then
             local platform_surface = platform.surface
             if platform_surface and platform_surface.valid then
-                local bays = platform_surface.find_entities_filtered({
-                    name = "orbital-weapons-bay",
-                    force = player.force
-                })
+                if not found_bay then
+                    local bays = platform_surface.find_entities_filtered({
+                        name = "orbital-weapons-bay",
+                        force = player.force
+                    })
+                    for i = 1, #bays do
+                        local bay = bays[i]
+                        local inv = bay.get_inventory(defines.inventory.chest)
+                        if inv then
+                            local stack = inv.find_item_stack(payload_name)
+                            if stack and stack.valid_for_read then
+                                found_bay = bay
+                                found_inv = inv
+                                found_quality = stack.quality
+                                found_platform_surface = platform_surface
+                                firing_platform_name = platform.name
+                                break
+                            end
+                        end
+                    end
+                end
 
-                for i = 1, #bays do
-                    local bay = bays[i]
-                    local inventory = bay.get_inventory(defines.inventory.chest)
-                    if inventory then
-                        local stack = inventory.find_item_stack(payload_name)
-                        if stack and stack.valid_for_read then
-                            inventory.remove({name = payload_name, quality = stack.quality, count = 1})
-                            payload_found = true
-                            firing_platform_name = platform.name
-
-                            schedule_task(game.tick + 120, {
-                                strike_type = "visual_launch",
-                                target = bay.position,
-                                surface = platform_surface,
-                                force = bay.force
-                            })
-                            break
+                if needs_ion_fluid then
+                    local ion_bays = platform_surface.find_entities_filtered({
+                        name = ION_BAY_NAME,
+                        force = player.force
+                    })
+                    for i = 1, #ion_bays do
+                        local ib = ion_bays[i]
+                        local amt = ib.get_fluid_count(ION_FLUID_NAME)
+                        if amt > 0 then
+                            orbit_ion_bays[#orbit_ion_bays + 1] = ib
+                            total_ion_fluid = total_ion_fluid + amt
+                            if amt > primary_ion_amount then
+                                primary_ion_amount = amt
+                                primary_ion_bay = ib
+                            end
                         end
                     end
                 end
             end
-
-            if payload_found then
-                break
-            end
         end
     end
 
-    if payload_found then
-        local center_x = (event.area.left_top.x + event.area.right_bottom.x) * 0.5
-        local center_y = (event.area.left_top.y + event.area.right_bottom.y) * 0.5
+    if not found_bay then
+        player.print("Strike Aborted: No " .. info.label .. " payloads available in any Orbital Weapons Bay above " .. surface.name .. "!")
+        refresh_hud(player)
+        return
+    end
 
+    if needs_ion_fluid and total_ion_fluid < ION_COST_PER_SHOT then
+        player.print(
+            "Strike Aborted: Orbital Ion-Beam Bay needs " .. ION_COST_PER_SHOT ..
+            " Ion Beam charge above " .. surface.name ..
+            " (currently " .. m_floor(total_ion_fluid) .. ")."
+        )
+        refresh_hud(player)
+        return
+    end
+
+    found_inv.remove({name = payload_name, quality = found_quality, count = 1})
+
+    local center_x = (event.area.left_top.x + event.area.right_bottom.x) * 0.5
+    local center_y = (event.area.left_top.y + event.area.right_bottom.y) * 0.5
+
+    if needs_ion_fluid then
+        -- 1. Deduct 1,000 Ion Beam fluid (Factorio 2.1 extract_fluid safe)
+        local remaining = ION_COST_PER_SHOT
+        for i = 1, #orbit_ion_bays do
+            if remaining <= 0 then break end
+            local ib = orbit_ion_bays[i]
+            if ib.valid then
+                local removed = ib.extract_fluid
+                    and ib.extract_fluid({name = ION_FLUID_NAME, amount = remaining})
+                    or ib.remove_fluid({name = ION_FLUID_NAME, amount = remaining})
+                remaining = remaining - removed
+            end
+        end
+
+        local delay = ION_CHARGE_TICKS -- 9.0s total
+        local descend_ticks = 120      -- 2.0s descent (spawns at t=1.0s, lands at t=3.0s)
+        if descend_ticks >= ION_BEACON_LAND_TICKS then
+            descend_ticks = ION_BEACON_LAND_TICKS - 1
+        end
+        local descend_start = game.tick + (ION_BEACON_LAND_TICKS - descend_ticks)
+
+        -- 2. Launch targeting beacon off the Weapons Bay (t = 0.0s)
+        schedule_task(game.tick + 1, {
+            strike_type = "visual_launch",
+            target = found_bay.position,
+            surface = found_platform_surface,
+            force = found_bay.force
+        })
+
+        -- 3. Start 9.0s continuous beam + ion-bay-fire.ogg on the Ion-Beam Bay (t = 0.0s)
+        if primary_ion_bay and primary_ion_bay.valid then
+            schedule_task(game.tick + 1, {
+                strike_type = "visual_ion_launch",
+                target = primary_ion_bay.position,
+                surface = primary_ion_bay.surface,
+                force = primary_ion_bay.force
+            })
+        end
+
+        -- 4. Descend beacon onto planet (t = 1.0s -> lands t = 3.0s -> C++ strike at t = 9.0s)
+        schedule_task(descend_start, {
+            strike_type = "ion_beacon_descend",
+            target = {x = center_x, y = center_y},
+            descend_ticks = descend_ticks,
+            surface = surface,
+            force = player.force
+        })
+
+        player.print({"orbital-message.strike-inbound", info.label, delay / 60, firing_platform_name})
+    else
         local setting_name = DELAY_SETTINGS[strike_type] or "orbital-strike-standard-delay"
         local delay = settings.global[setting_name].value * 60
+
+        schedule_task(game.tick + 120, {
+            strike_type = "visual_launch",
+            target = found_bay.position,
+            surface = found_platform_surface,
+            force = found_bay.force
+        })
 
         schedule_task(game.tick + delay, {
             strike_type = strike_type,
@@ -1133,11 +1279,9 @@ script.on_event(defines.events.on_player_selected_area, function(event)
         })
 
         player.print({"orbital-message.strike-inbound", info.label, delay / 60, firing_platform_name})
-        refresh_hud(player)
-    else
-        player.print("Strike Aborted: No " .. info.label .. " payloads available in any Orbital Weapons Bay above " .. surface.name .. "!")
-        refresh_hud(player)
     end
+
+    refresh_hud(player)
 end)
 
 
@@ -1192,12 +1336,12 @@ on_strike_tick = function(event)
                         end
 
                         if turret and turret.valid then
-                            local ori = slew_turret_toward(turret, cur_pos, strike.turn_speed)
+                            local ori = slew_turret_toward(turret, cur_pos, strike.turn_step)
                             local src = get_turret_muzzle(strike.turret_pos, ori, strike.muzzle_dist, strike.muzzle_y_offset)
                             beam.set_beam_source(src)
                         end
                         beam.set_beam_target(cur_pos)
-                        schedule_task(tick + 1, strike)
+                        schedule_task(tick + PD_LASER_TRACK_INTERVAL, strike)
                     else
                         beam.destroy()
                     end
@@ -1250,11 +1394,19 @@ on_strike_tick = function(event)
                         speed = PD_CIWS_TRACER_SPEED
                     })
 
-                    if (strike.shots_left % 2 == 0) and helpers and helpers.is_valid_sound_path("orbital-ciws-shot-sound") then
+                    if cached_ciws_sound_valid == nil then
+                        cached_ciws_sound_valid = (helpers and helpers.is_valid_sound_path("orbital-ciws-shot-sound")) or false
+                    end
+                    if cached_ciws_sound_valid then
                         surface.play_sound({path = "orbital-ciws-shot-sound", position = src})
                     end
 
-                    strike.prev_pos = {x = cur_pos.x, y = cur_pos.y}
+                    if strike.prev_pos then
+                        strike.prev_pos.x = cur_pos.x
+                        strike.prev_pos.y = cur_pos.y
+                    else
+                        strike.prev_pos = {x = cur_pos.x, y = cur_pos.y}
+                    end
                     strike.shots_left = strike.shots_left - 1
                     schedule_task(tick + PD_CIWS_SHOT_INTERVAL, strike)
                 end
@@ -1269,7 +1421,6 @@ on_strike_tick = function(event)
                 if active then
                     local track_pos
                     if not strike.launched and tick >= (strike.launch_tick - 6) then
-                        -- Align cleanly onto intercept vector right before missile ignition
                         track_pos = strike.aim_pos
                     elseif warhead and warhead.valid then
                         track_pos = warhead.position
@@ -1298,17 +1449,6 @@ on_strike_tick = function(event)
                     if tick < strike.end_tick then
                         schedule_task(tick + PD_RAM_TRACK_INTERVAL, strike)
                     end
-                end
-
-            elseif s_type == "pd_launch_ram" then
-                if not strike.turret or strike.turret.valid then
-                    surface.create_entity({
-                        name = "orbital-ram-interceptor",
-                        position = strike.source_pos,
-                        target = pos,
-                        force = strike.force,
-                        speed = strike.speed or PD_RAM_BASE_SPEED
-                    })
                 end
 
             elseif s_type == "pd_intercept_boom" then
@@ -1360,61 +1500,39 @@ on_strike_tick = function(event)
                 surface.create_entity({name = "explosion", position = pos})
 
             -- ===========================================================
-            -- ORBITAL LASER (UNSTOPPABLE)
+            -- VISUAL ION BEAM DISCHARGE (Platform Side)
             -- ===========================================================
-            elseif s_type == "orbital-laser" then
-                if prototypes.entity["custom-ion-explosion"] then
-                    surface.create_entity({name = "custom-ion-explosion", position = pos})
-                    for _ = 1, 12 do
-                        local r = m_random(5, 20)
-                        local theta = m_random() * TWO_PI
-                        surface.create_entity({
-                            name = "custom-ion-explosion",
-                            position = {x = pos.x + (r * m_cos(theta)), y = pos.y + (r * m_sin(theta))}
-                        })
-                    end
+            elseif s_type == "visual_ion_launch" then
+                if prototypes.entity["orbital-ion-bay-beam-visual"] then
+                    surface.create_entity({
+                        name = "orbital-ion-bay-beam-visual",
+                        position = pos
+                    })
                 end
 
-                if prototypes.entity["huge-scorchmark"] then
-                    surface.create_entity({name = "huge-scorchmark", position = pos})
-                    for _ = 1, 8 do
-                        local r = m_random(5, 15)
-                        local theta = m_random() * TWO_PI
-                        surface.create_entity({
-                            name = "huge-scorchmark",
-                            position = {x = pos.x + (r * m_cos(theta)), y = pos.y + (r * m_sin(theta))}
-                        })
+            -- ===========================================================
+            -- ION TARGETING BEACON DESCENT (Planet Side -> C++ Strike Chain)
+            -- ===========================================================
+            elseif s_type == "ion_beacon_descend" then
+                if prototypes.entity["orbital-beacon-missile"] then
+                    storage.ion_impact_forces = storage.ion_impact_forces or {}
+                    local q = storage.ion_impact_forces[surface.index]
+                    if not q then
+                        q = {}
+                        storage.ion_impact_forces[surface.index] = q
                     end
-                end
+                    q[#q + 1] = (strike.force and strike.force.valid) and strike.force.name or "player"
 
-                if prototypes.entity["custom-ion-beam-visual"] then
-                    surface.create_entity({name = "custom-ion-beam-visual", position = pos})
-                    for _ = 1, 8 do
-                        surface.create_entity({
-                            name = "custom-ion-beam-visual",
-                            position = {x = pos.x + m_random(-4, 4), y = pos.y + m_random(-4, 4)}
-                        })
-                    end
+                    local drop_height = 120
+                    local speed = drop_height / m_max(1, strike.descend_ticks or 120)
+                    surface.create_entity({
+                        name = "orbital-beacon-missile",
+                        position = {x = pos.x, y = pos.y - drop_height},
+                        target = pos,
+                        force = strike.force,
+                        speed = speed
+                    })
                 end
-
-                local targets = surface.find_entities_filtered({position = pos, radius = 50})
-                for j = 1, #targets do
-                    local target = targets[j]
-                    if target.valid and target.health then
-                        target.damage(100000, strike.force, "laser")
-                    end
-                end
-
-                schedule_task(tick + 10, {
-                    strike_type = "trigger_emp_effect",
-                    target = pos,
-                    inner_r = 60,
-                    outer_r = 100,
-                    drain_ticks = 180,
-                    surface = surface,
-                    force = strike.force,
-                    full_emp_visuals = false
-                })
 
             -- ===========================================================
             -- NUCLEAR STRIKE (1,500 EHP)
@@ -1451,10 +1569,15 @@ on_strike_tick = function(event)
                 local max_damage = 20000
                 local force_name = (strike.force and strike.force.valid) and strike.force.name or ""
 
-                local targets = surface.find_entities_filtered({position = pos, radius = blast_radius})
+                local filter = {position = pos, radius = blast_radius}
+                if force_name ~= "" then
+                    filter.force = force_name
+                    filter.invert = true
+                end
+                local targets = surface.find_entities_filtered(filter)
                 for j = 1, #targets do
                     local target = targets[j]
-                    if target.valid and target.health and target.force.name ~= force_name then
+                    if target.valid and target.health then
                         local dx = target.position.x - pos.x
                         local dy = target.position.y - pos.y
                         local dist_sq = dx * dx + dy * dy
@@ -1943,24 +2066,18 @@ on_strike_tick = function(event)
             elseif s_type == "kill_infected_batch" then
                 local entities = strike.entities
                 local has_burst = prototypes.entity["plague-burst-cloud"] ~= nil
+                local bursts_spawned = 0
                 if entities then
                     for j = 1, #entities do
                         local entity = entities[j]
                         if entity and entity.valid then
-                            if has_burst then
+                            if has_burst and bursts_spawned < MAX_PLAGUE_BURST_CLOUDS then
+                                bursts_spawned = bursts_spawned + 1
                                 surface.create_entity({name = "plague-burst-cloud", position = entity.position})
                             end
                             entity.die()
                         end
                     end
-                end
-
-            elseif s_type == "kill_infected" then
-                if strike.target_entity and strike.target_entity.valid then
-                    if prototypes.entity["plague-burst-cloud"] then
-                        surface.create_entity({name = "plague-burst-cloud", position = strike.target_entity.position})
-                    end
-                    strike.target_entity.die()
                 end
             end
         end
@@ -1974,3 +2091,73 @@ on_strike_tick = function(event)
         storage.pending_task_count = remaining
     end
 end
+
+
+-- ==============================================================================
+-- MISSILE-DRIVEN ION STRIKE (t = 9.0s: 2s BEAM CLUSTER + EMP; AoE DAMAGE IN C++)
+-- ==============================================================================
+script.on_event(defines.events.on_script_trigger_effect, function(event)
+    if event.effect_id ~= "orbital-ion-strike" then return end
+
+    local surface = game.surfaces[event.surface_index]
+    if not surface or not surface.valid then return end
+
+    local pos = event.target_position or event.source_position
+    if not pos then return end
+
+    local force = game.forces["player"]
+    local by_surf = storage.ion_impact_forces
+    local q = by_surf and by_surf[event.surface_index]
+    if q and #q > 0 then
+        local fname = table.remove(q, 1)
+        if #q == 0 then
+            by_surf[event.surface_index] = nil
+        end
+        if fname and game.forces[fname] and game.forces[fname].valid then
+            force = game.forces[fname]
+        end
+    end
+
+    -- 8 offset 2.0s Ion Beams around the center beam spawned by the C++ trigger
+    if prototypes.entity["custom-ion-beam-visual"] then
+        for _ = 1, 8 do
+            surface.create_entity({
+                name = "custom-ion-beam-visual",
+                position = {x = pos.x + m_random(-4, 4), y = pos.y + m_random(-4, 4)}
+            })
+        end
+    end
+
+    if prototypes.entity["custom-ion-explosion"] then
+        for _ = 1, 12 do
+            local r = m_random(5, 20)
+            local theta = m_random() * TWO_PI
+            surface.create_entity({
+                name = "custom-ion-explosion",
+                position = {x = pos.x + (r * m_cos(theta)), y = pos.y + (r * m_sin(theta))}
+            })
+        end
+    end
+
+    if prototypes.entity["huge-scorchmark"] then
+        for _ = 1, 8 do
+            local r = m_random(5, 15)
+            local theta = m_random() * TWO_PI
+            surface.create_entity({
+                name = "huge-scorchmark",
+                position = {x = pos.x + (r * m_cos(theta)), y = pos.y + (r * m_sin(theta))}
+            })
+        end
+    end
+
+    schedule_task(event.tick + 10, {
+        strike_type = "trigger_emp_effect",
+        target = pos,
+        inner_r = 60,
+        outer_r = 100,
+        drain_ticks = 180,
+        surface = surface,
+        force = force,
+        full_emp_visuals = false
+    })
+end)
