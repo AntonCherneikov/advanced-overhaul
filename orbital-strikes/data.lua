@@ -1,5 +1,14 @@
 local IMAGE_SIZE = 256
 
+data:extend({
+    {
+        type = "item-subgroup",
+        name = "orbital-payloads",
+        group = "space", -- Places the row in the Space tab (use "combat" for the Combat tab)
+        order = "z[orbital-payloads]"
+    }
+})
+
 -- ==========================================
 -- HELPER FUNCTIONS
 -- ==========================================
@@ -18,8 +27,8 @@ local function make_payload(name, icon_path, belt_path, order)
                 scale = 0.125
             }
         },
-        subgroup = "space-related",
-        order = "z-a[" .. order .. "-" .. name .. "]",
+        subgroup = "orbital-payloads",
+        order = "a[" .. order .. "-" .. name .. "]",
         stack_size = 1,
         weight = 100000
     }

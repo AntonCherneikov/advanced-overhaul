@@ -1,3 +1,5 @@
+local aperture = require("scripts.subspace-aperture")
+
 local ORBITAL_NAME   = "field-projector"
 local PLANETARY_NAME = "planetary-field-projector"
 local SEGMENT_NAME   = "planetary-field-projector-segment"
@@ -39,7 +41,7 @@ local PLANETARY_CONFIG = {
   reboot_cooldown = 420,        -- 7 seconds (420 ticks) lockup on collapse
   heal_interval = 10,           -- Dirty-list regen cadence (ticks)
   power_check_interval = 60,    -- Low-cost brownout & recharge tint sweep once per second
-  energy_per_hp = 80000,        -- 100 kJ/HP (0.20 MJ/HP -> Behemoth bite = 18 MJ, ~1/4 huge asteroid)
+  energy_per_hp = 80000,        -- 80 kJ/HP
   max_heal_per_cycle = 250,     -- Up to 1500 HP/s healing so energy pool absorbs waves before segment snaps
   warning_ratio = 0.70,         -- One-shot warning alarm on orange entry
   warning_reset_ratio = 0.82,   -- Hysteresis reset back in cyan
@@ -75,21 +77,13 @@ local DIR_VECTORS = {
 -- SHARED HELPERS
 -- ============================================================================
 
-local SOUND_VALID = {}
 local function play_sound_safe(surface, path, position, volume_modifier)
-  local state = SOUND_VALID[path]
-  if state == false then return end
-  local params = {
+  if not helpers.is_valid_sound_path(path) then return end
+  surface.play_sound({
     path = path,
     position = position,
     volume_modifier = volume_modifier
-  }
-  if state == true then
-    surface.play_sound(params)
-  else
-    local ok = pcall(surface.play_sound, params)
-    SOUND_VALID[path] = ok
-  end
+  })
 end
 
 -- Healthy cyan (80-100%) -> quick amber snap (70-80%) -> wide struggling orange (25-70%) -> crimson (0-25%)
@@ -434,8 +428,50 @@ local function clear_planetary_wall(entry)
   entry.arc = nil
 end
 
-local function update_planetary_status(entry, ratio)
+local function set_planetary_custom_status(entry, energy, buffer, tick)
+  local entity = entry.entity
+  if not (entity and entity.valid) then return end
+
+  local cur_mj = math.floor((energy / 1e6) + 0.5)
+  local max_mj = math.floor((buffer / 1e6) + 0.5)
+  local ratio = (buffer > 0) and (energy / buffer) or 0
+  local pct = math.floor(ratio * 100 + 0.5)
+
+  local state_key, diode, text
+  if not entry.active then
+    local secs = math.max(0, math.ceil((entry.reboot_tick - (tick or 0)) / 60))
+    state_key = "off:" .. cur_mj .. ":" .. secs
+    diode = defines.entity_status_diode.red
+    if secs > 0 then
+      text = string.format("Overloaded (reboot in %ds) — %d / %d MJ", secs, cur_mj, max_mj)
+    else
+      text = string.format("Recharging shield — %d / %d MJ (%d%%)", cur_mj, max_mj, pct)
+    end
+  elseif ratio < PLANETARY_CONFIG.warning_ratio then
+    state_key = "warn:" .. cur_mj
+    diode = defines.entity_status_diode.yellow
+    text = string.format("Shield straining — %d / %d MJ (%d%%)", cur_mj, max_mj, pct)
+  else
+    state_key = "ok:" .. cur_mj
+    diode = defines.entity_status_diode.green
+    text = string.format("Shield active — %d / %d MJ (%d%%)", cur_mj, max_mj, pct)
+  end
+
+  if state_key ~= entry.last_status_key then
+    entity.custom_status = {
+      diode = diode,
+      label = {"", text}
+    }
+    entry.last_status_key = state_key
+  end
+end
+
+local function update_planetary_status(entry, ratio, tick)
   if not (entry.active and entry.entity and entry.entity.valid) then return end
+
+  local entity = entry.entity
+  local buffer = entry.buffer or entity.electric_buffer_size
+  set_planetary_custom_status(entry, entity.energy, buffer, tick)
 
   if entry.arc and entry.arc.valid then
     local step = math.floor(math.max(0, math.min(1, ratio)) * 20)
@@ -448,7 +484,7 @@ local function update_planetary_status(entry, ratio)
   if ratio < PLANETARY_CONFIG.warning_ratio then
     if not entry.orange_warned then
       entry.orange_warned = true
-      play_sound_safe(entry.entity.surface, "field-projector-warning-sound", entry.entity.position, 0.75)
+      play_sound_safe(entity.surface, "field-projector-warning-sound", entity.position, 0.75)
     end
   elseif ratio >= PLANETARY_CONFIG.warning_reset_ratio then
     entry.orange_warned = false
@@ -527,6 +563,7 @@ local function spawn_planetary_wall(entry)
   })
   entry.last_tint_step = math.floor(math.max(0, math.min(1, ratio)) * 20)
   entry.active = true
+  set_planetary_custom_status(entry, entity.energy, buffer, 0)
 end
 
 local function collapse_planetary_wall(entry, tick)
@@ -541,6 +578,7 @@ local function collapse_planetary_wall(entry, tick)
   storage.dirty_planetary_shields[entry.id] = true
 
   if entity and entity.valid then
+    set_planetary_custom_status(entry, entity.energy, entry.buffer or entity.electric_buffer_size, tick)
     play_sound_safe(entity.surface, "field-projector-overload-sound", entity.position, 0.75)
     if arc_scale and orient then
       rendering.draw_sprite({
@@ -579,6 +617,7 @@ local function register_planetary(entity)
     last_arc_tick = 0,
     last_sound_tick = 0,
     last_tint_step = -1,
+    last_status_key = nil,
     orange_warned = (buffer <= 0) or (ratio < PLANETARY_CONFIG.warning_ratio),
     arc_scale = nil,
     orient = nil,
@@ -590,6 +629,7 @@ local function register_planetary(entity)
   if entity.energy >= PLANETARY_CONFIG.min_active_energy then
     spawn_planetary_wall(entry)
   else
+    set_planetary_custom_status(entry, entity.energy, buffer, 0)
     storage.dirty_planetary_shields[id] = true
   end
 end
@@ -624,7 +664,8 @@ local function process_dirty_planetary_shields(tick)
         if tick >= entry.reboot_tick and energy >= PLANETARY_CONFIG.reboot_energy then
           spawn_planetary_wall(entry)
           play_sound_safe(entity.surface, "field-projector-reboot-sound", entity.position, 0.75)
-          storage.dirty_planetary_shields[id] = nil
+        else
+          set_planetary_custom_status(entry, energy, entry.buffer or entity.electric_buffer_size, tick)
         end
       elseif energy < PLANETARY_CONFIG.min_active_energy then
         collapse_planetary_wall(entry, tick)
@@ -654,11 +695,11 @@ local function process_dirty_planetary_shields(tick)
         if entry.active then
           local buffer = entry.buffer or entity.electric_buffer_size
           local ratio = (buffer > 0) and (entity.energy / buffer) or 0
-          update_planetary_status(entry, ratio)
-        end
+          update_planetary_status(entry, ratio, tick)
 
-        if entry.active and not still_damaged then
-          storage.dirty_planetary_shields[id] = nil
+          if not still_damaged and (buffer <= 0 or entity.energy >= buffer - 1e5) then
+            storage.dirty_planetary_shields[id] = nil
+          end
         end
       end
     end
@@ -671,6 +712,7 @@ end
 
 local function scan_all_projectors()
   init_storage()
+  aperture.on_init()
 
   for id, entry in pairs(storage.projectors) do
     if entry.entity and entry.entity.valid then
@@ -700,9 +742,11 @@ local function scan_all_projectors()
       entry.last_arc_tick = entry.last_arc_tick or 0
       entry.last_sound_tick = entry.last_sound_tick or 0
       entry.last_tint_step = -1
+      entry.last_status_key = nil
       if entry.active then
         spawn_planetary_wall(entry)
       else
+        set_planetary_custom_status(entry, entity.energy, entry.buffer, 0)
         storage.dirty_planetary_shields[id] = true
       end
     else
@@ -722,6 +766,8 @@ local function scan_all_projectors()
       end
     end
   end
+
+  aperture.on_configuration_changed()
 end
 
 script.on_init(scan_all_projectors)
@@ -766,11 +812,15 @@ script.on_event(defines.events.on_tick, function(event)
         else
           local buffer = entry.buffer or entity.electric_buffer_size
           local ratio = (buffer > 0) and (entity.energy / buffer) or 0
-          update_planetary_status(entry, ratio)
+          update_planetary_status(entry, ratio, tick)
         end
       end
     end
   end
+end)
+
+script.on_nth_tick(3, function(event)
+  aperture.on_nth_tick(event)
 end)
 
 -- Event-driven wakeup + reactive arc flare & hit flash when a planetary shield segment takes damage
@@ -814,14 +864,22 @@ script.on_event(defines.events.on_entity_damaged, function(event)
   end
 end, {{filter = "name", name = SEGMENT_NAME}})
 
--- Re-project planetary wall when rotated with R
+-- Re-project planetary wall or relocate gantry heat port when rotated with R
 script.on_event(defines.events.on_player_rotated_entity, function(event)
   local entity = event.entity
-  if not (entity and entity.valid and entity.name == PLANETARY_NAME) then return end
-  local entry = storage.planetary_projectors and storage.planetary_projectors[entity.unit_number]
-  if entry and entry.active then
-    spawn_planetary_wall(entry)
+  if not (entity and entity.valid) then return end
+  if entity.name == PLANETARY_NAME then
+    local entry = storage.planetary_projectors and storage.planetary_projectors[entity.unit_number]
+    if entry and entry.active then
+      spawn_planetary_wall(entry)
+    end
+  else
+    aperture.on_rotated(entity)
   end
+end)
+
+script.on_event(defines.events.on_player_flipped_entity, function(event)
+  aperture.on_flipped(event.entity)
 end)
 
 -- Unified placement hooks
@@ -843,6 +901,8 @@ for _, ev in pairs(build_events) do
       register_orbital(entity)
     elseif entity.name == PLANETARY_NAME then
       register_planetary(entity)
+    else
+      aperture.on_built(entity)
     end
   end)
 end
@@ -865,6 +925,8 @@ for _, ev in pairs(remove_events) do
       unregister_orbital(entity)
     elseif entity.name == PLANETARY_NAME then
       unregister_planetary(entity)
+    else
+      aperture.on_removed(entity)
     end
   end)
 end
@@ -885,5 +947,11 @@ script.on_event(defines.events.on_entity_died, function(event)
     unregister_orbital(entity)
   elseif entity.name == PLANETARY_NAME then
     unregister_planetary(entity)
+  else
+    aperture.on_removed(entity)
   end
 end)
+
+script.on_event(defines.events.on_gui_opened, function(event) aperture.on_gui_opened(event) end)
+script.on_event(defines.events.on_gui_closed, function(event) aperture.on_gui_closed(event) end)
+script.on_event(defines.events.on_gui_click,  function(event) aperture.on_gui_click(event)  end)

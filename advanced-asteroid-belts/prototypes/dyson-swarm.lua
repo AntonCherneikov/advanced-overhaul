@@ -93,7 +93,7 @@ data:extend({
   {
     type = "recipe",
     name = "heliostat-refractor",
-    categories = {"cybernetics"},
+    categories = {"cybernetics", "crafting"},
     enabled = false,
     energy_required = 30,
     allow_productivity = true,
@@ -113,7 +113,7 @@ data:extend({
   {
     type = "recipe",
     name = "dyson-siphon-node",
-    categories = {"cybernetics"},
+    categories = {"cybernetics", "crafting"},
     enabled = false,
     energy_required = 45,
     allow_productivity = true,
@@ -134,7 +134,7 @@ data:extend({
   {
     type = "recipe",
     name = "solar-bussard-siphon-payload",
-    categories = {"cybernetics"},
+    categories = {"cybernetics", "crafting"},
     enabled = false,
     energy_required = 50,
     allow_productivity = true,
@@ -155,7 +155,7 @@ data:extend({
   {
     type = "recipe",
     name = "singularity-analysis-matrix",
-    categories = {"cybernetics"},
+    categories = {"cybernetics", "crafting"},
     enabled = false,
     energy_required = 60,
     allow_productivity = true,
@@ -176,7 +176,7 @@ data:extend({
   {
     type = "recipe",
     name = "dyson-swarm-receiver",
-    categories = {"cybernetics"},
+    categories = {"cybernetics", "crafting"},
     enabled = false,
     energy_required = 30,
     ingredients = {
