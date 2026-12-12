@@ -2,6 +2,7 @@ local util = require("util")
 local hit_effects = require("__base__.prototypes.entity.hit-effects")
 local sounds = require("__base__.prototypes.entity.sounds")
 local item_sounds = require("__base__.prototypes.item_sounds")
+require("circuit-connector-sprites")
 local manifest = require("prototypes.subspace-aperture-manifest")
 
 local low_gravity_condition = {
@@ -239,6 +240,37 @@ local prototypes = {
       time = 60
     }
   },
+  {
+    type = "technology",
+    name = "radiative-thermal-manifold",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/radiative-thermal-manifold.png",
+    icon_size = 256,
+    effects = {
+      {
+        type = "unlock-recipe",
+        recipe = "radiative-thermal-manifold"
+      }
+    },
+    prerequisites = {
+      "subspace-vacuum-squeezing"
+    },
+    unit = {
+      count = 3500,
+      ingredients = {
+        {"automation-science-pack", 1},
+        {"logistic-science-pack", 1},
+        {"chemical-science-pack", 1},
+        {"production-science-pack", 1},
+        {"utility-science-pack", 1},
+        {"space-science-pack", 1},
+        {"metallurgic-science-pack", 1},
+        {"electromagnetic-science-pack", 1},
+        {"cryogenic-science-pack", 1},
+        {"promethium-science-pack", 1}
+      },
+      time = 60
+    }
+  },
 
   -- =========================================================================
   -- 4. CENTER ANCHOR ENTITY (Recessed sub-plane spire; hidden under open throat)
@@ -263,11 +295,11 @@ local prototypes = {
     picture = {
       filename = "__advanced-orbital-manufacturing__/graphics/entity/subspace-aperture/subspace-aperture-anchor.png",
       priority = "extra-high",
-      width = 1024,               
-      height = 1024,              
-      scale = (11.0 * 32) / 1024, 
-      shift = {0, 1.15},          
-      tint = {r = 0.72, g = 0.78, b = 0.86, a = 1} 
+      width = 1024,
+      height = 1024,
+      scale = (11.0 * 32) / 1024,
+      shift = {0, 1.15},
+      tint = {r = 0.72, g = 0.78, b = 0.86, a = 1}
     }
   },
 
@@ -290,8 +322,8 @@ local prototypes = {
     name = "subspace-aperture-whirlpool",
     filename = "__advanced-orbital-manufacturing__/graphics/entity/subspace-aperture/subspace-aperture-whirlpool.png",
     priority = "extra-high-no-scale",
-    width = 1024,              
-    height = 1024,             
+    width = 1024,
+    height = 1024,
     scale = (74.0 * 32) / 1024,
     blend_mode = "additive",
     flags = {"linear-magnification", "linear-minification"}
@@ -370,6 +402,24 @@ local dock_radius_sprite = util.table.deepcopy(
   data.raw["mining-drill"]["electric-mining-drill"].radius_visualisation_picture
 )
 dock_radius_sprite.tint = {r = 0.25, g = 0.85, b = 1.0, a = 0.75}
+
+-- Lower-right corner circuit terminal (clear of West/East fluid ports, North heat port & center yoke)
+local gantry_connector_def = {
+  variation = 26,
+  main_offset = util.by_pixel(88, 88),
+  shadow_offset = util.by_pixel(92, 92),
+  show_shadow = true
+}
+
+local gantry_circuit_connector = circuit_connector_definitions.create_vector(
+  universal_connector_template,
+  {
+    gantry_connector_def,
+    gantry_connector_def,
+    gantry_connector_def,
+    gantry_connector_def
+  }
+)
 
 -- Temporary icon reuses the base sprite until dedicated 256x256 icons are exported
 local dock_icon = "__advanced-orbital-manufacturing__/graphics/entity/subspace-aperture/gantry-dock-base.png"
@@ -460,6 +510,8 @@ local gantry_prototypes = {
     corpse = "big-remnants",
     dying_explosion = "big-explosion",
     damaged_trigger_effect = hit_effects.entity(),
+    circuit_wire_max_distance = assembling_machine_circuit_wire_max_distance,
+    circuit_connector = gantry_circuit_connector,
     -- Square 8x8 footprint
     collision_box = {{-3.8, -3.8}, {3.8, 3.8}},
     selection_box = {{-4.0, -4.0}, {4.0, 4.0}},
@@ -613,13 +665,13 @@ local gantry_prototypes = {
     name = "subspace-aperture-gantry-heat-glow",
     filename = "__advanced-orbital-manufacturing__/graphics/entity/subspace-aperture/gantry-dock-heat-glow.png",
     priority = "extra-high-no-scale",
-    width = 2048,    
-    height = 2048,   
-    scale = 0.15,   
+    width = 2048,
+    height = 2048,
+    scale = 0.15,
     shift = {0, 0},
     blend_mode = "additive",
     flags = {"linear-magnification", "linear-minification"}
-  },
+  }
 }
 
 data:extend(gantry_prototypes)
@@ -860,8 +912,8 @@ data:extend({
     collision_box = {{-0.3, -0.3}, {0.3, 0.3}},
     heat_buffer = {
       max_temperature = 1000,
-      specific_heat = "25MJ",
-      max_transfer = "5GW",
+      specific_heat = "40MJ",
+      max_transfer = "15GW",
       default_temperature = 15,
       min_working_temperature = 15,
       minimum_glow_temperature = 350,

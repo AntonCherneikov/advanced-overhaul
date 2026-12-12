@@ -25,7 +25,7 @@ local BROWNOUT_GRACE_TICKS   = 420  -- 7.0s grace window while open before wormh
 -- Dynamic multi-GW power draw curve (split across all active shoreline Gantry Docks)
 local CHEVRON_POWER_GW       = {0.25, 0.5, 1, 2, 4, 8, 16, 32} -- Doubles every chevron
 local IGNITION_POWER_GW      = 64.0 -- Peak GW surge during 2.07s throat tear-open on orb impact
-local OPEN_POWER_GW          = 12.0 -- Steady GW to hold the throat open (+ 1-2 GW dock base)
+local OPEN_POWER_GW          = 16.0 -- Steady GW to hold the throat open (+ 1-2 GW dock base)
 local IGNITION_FAIL_TICKS    = 45   -- 0.75s underpowered during launch/ignition surge aborts cleanly
 
 -- Timing & audio handoff knobs
@@ -656,6 +656,10 @@ local function initiate_manual_dial(id, ap, tick)
     return false, string.format("Need at least %d deployed Gantry Docks (%d/%d).", MIN_REQUIRED_GANTRIES, deployed, MIN_REQUIRED_GANTRIES)
   end
 
+  if st.circuit_scram then
+    return false, "Circuit SCRAM active on a linked Gantry Dock."
+  end
+
   if ap.state == "closing" then
     return false, "Aperture is still collapsing."
   end
@@ -796,7 +800,9 @@ local function update_dock_gui(player, dock)
   if ap.state == "building" then
     state_text = "[color=orange]Assembling Ring[/color]"
   elseif ap.state == "standby" then
-    if deployed >= MIN_REQUIRED_GANTRIES then
+    if st.circuit_scram then
+      state_text = "[color=red]Standby — Circuit SCRAM[/color]"
+    elseif deployed >= MIN_REQUIRED_GANTRIES then
       state_text = "[color=cyan]Standby — Ready to Dial[/color]"
     else
       state_text = "[color=yellow]Standby — Need 4+ Docks[/color]"
@@ -844,7 +850,7 @@ local function update_dock_gui(player, dock)
   local is_idle   = (ap.state == "standby")
   local is_active = (ap.state == "priming" or ap.state == "dialing" or ap.state == "opening" or ap.state == "open")
 
-  inner.btn_flow[BTN_DIAL_NAME].enabled = is_idle and (built == 24) and (deployed >= MIN_REQUIRED_GANTRIES)
+  inner.btn_flow[BTN_DIAL_NAME].enabled = is_idle and (built == 24) and (deployed >= MIN_REQUIRED_GANTRIES) and (not st.circuit_scram)
   inner.btn_flow[BTN_STOP_NAME].enabled = is_active
 end
 
@@ -1192,7 +1198,18 @@ function M.on_nth_tick(event)
       local working  = st.working or 0
       local built    = count_built_slices(ap)
 
-      if ap.state == "building" then
+      -- Immediate master SCRAM if any linked Gantry Dock is disabled by circuit condition
+      if st.circuit_scram and (ap.state == "priming" or ap.state == "dialing" or ap.state == "opening" or ap.state == "open") then
+        local was_pre_horizon = (ap.state == "priming" or ap.state == "dialing")
+        gantry.set_aperture_power_load(id, 0)
+        ap.last_error = "Circuit SCRAM active on a linked Gantry Dock."
+        close_wormhole(ap, true, "standby", "[Subspace Aperture] Circuit SCRAM triggered — collapsing event horizon...")
+        sync_dock_power(ap, id, false, 0)
+        if was_pre_horizon then
+          game.print({"", "[Subspace Aperture] Circuit SCRAM triggered — dial aborted."})
+        end
+
+      elseif ap.state == "building" then
         gantry.set_aperture_power_load(id, 0)
         sync_dock_power(ap, id, false, deployed)
         if built == 24 then
@@ -1471,10 +1488,11 @@ remote.add_interface("subspace_aperture", {
         local ap = storage.apertures[a.unit_number]
         local state = ap and ap.state or "unregistered"
         game.print(string.format(
-          "Aperture #%d [%s]: linked=%d deployed=%d working=%d (min %d) | load=%.2f GW (%.0f%%) | temp=%.0f°C avg / %.0f°C peak (overheat=%d)",
+          "Aperture #%d [%s]: linked=%d deployed=%d working=%d (min %d) | load=%.2f GW (%.0f%%) | temp=%.0f°C avg / %.0f°C peak (overheat=%d) | scram=%s",
           a.unit_number, state, st.linked or 0, st.deployed or 0, st.working or 0,
           MIN_REQUIRED_GANTRIES, st.load_gw or 0, (st.power_ratio or 1) * 100,
-          st.avg_temp or 15, st.max_temp or 15, st.overheating_docks or 0
+          st.avg_temp or 15, st.max_temp or 15, st.overheating_docks or 0,
+          st.circuit_scram and "YES" or "no"
         ))
       end
     end

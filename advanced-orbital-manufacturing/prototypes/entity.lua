@@ -40,9 +40,6 @@ local collider_circuit_connector = circuit_connector_definitions.create_vector(
 )
 
 data:extend({
-  -- =========================================================================
-  -- 1. ORBITAL MANUFACTURER
-  -- =========================================================================
   {
     type = "assembling-machine",
     name = "orbital-manufacturer",
@@ -58,7 +55,6 @@ data:extend({
     damaged_trigger_effect = hit_effects.entity(),
     circuit_wire_max_distance = assembling_machine_circuit_wire_max_distance,
     circuit_connector = circuit_connector_definitions["assembling-machine"],
-
     surface_conditions = {
       {
         property = "gravity",
@@ -66,12 +62,9 @@ data:extend({
         max = 3
       }
     },
-
     crafting_categories = {
       "crafting",
-      -- "advanced-crafting",
-      "crafting-with-fluid",
-      -- "cybernetics"
+      "crafting-with-fluid"
     },
     crafting_speed = 4.0,
     energy_source = {
@@ -83,7 +76,6 @@ data:extend({
     module_slots = 8,
     allowed_effects = {"consumption", "speed", "productivity", "pollution", "quality"},
     heating_energy = "200kW",
-
     fluid_boxes = {
       {
         production_type = "input",
@@ -117,7 +109,6 @@ data:extend({
       }
     },
     fluid_boxes_off_when_no_fluid_recipe = false,
-
     graphics_set = {
       animation = {
         layers = {
@@ -150,7 +141,6 @@ data:extend({
         shift = util.by_pixel(0, 0)
       }
     },
-
     open_sound = sounds.machine_open,
     close_sound = sounds.machine_close,
     working_sound = {
@@ -160,10 +150,6 @@ data:extend({
       fade_out_ticks = 20
     }
   },
-
-  -- =========================================================================
-  -- 2. PARTICLE ACCELERATOR
-  -- =========================================================================
   {
     type = "assembling-machine",
     name = "particle-accelerator",
@@ -191,7 +177,6 @@ data:extend({
     surface_conditions = {
       { property = "gravity", min = 3, max = 3 }
     },
-
     crafting_categories = {"particle-acceleration"},
     crafting_speed = 4.0,
     energy_source = {
@@ -202,7 +187,6 @@ data:extend({
     energy_usage = "1242MW",
     module_slots = 8,
     allowed_effects = {"consumption", "speed", "productivity", "pollution", "quality"},
-
     fluid_boxes = {
       {
         production_type = "input",
@@ -236,7 +220,6 @@ data:extend({
       }
     },
     fluid_boxes_off_when_no_fluid_recipe = false,
-
     graphics_set = {
       animation = {
         layers = {
@@ -264,7 +247,6 @@ data:extend({
         }
       }
     },
-
     open_sound = sounds.reactor_open,
     close_sound = sounds.reactor_close,
     working_sound = {
@@ -282,10 +264,6 @@ data:extend({
       fade_out_ticks = 20
     }
   },
-
-  -- =========================================================================
-  -- 3. FIELD PROJECTOR
-  -- =========================================================================
   {
     type = "electric-energy-interface",
     name = "field-projector",
@@ -300,7 +278,6 @@ data:extend({
     selection_box = {{-3.0, -3.0}, {3.0, 3.0}},
     damaged_trigger_effect = hit_effects.entity(),
     gui_mode = "none",
-
     radius_visualisation_specification = {
       sprite = {
         filename = "__advanced-orbital-manufacturing__/graphics/entity/field-projector/field-projector-shield.png",
@@ -313,7 +290,6 @@ data:extend({
       draw_in_cursor = true,
       draw_on_selection = true
     },
-
     energy_source = {
       type = "electric",
       buffer_capacity = "600MJ",
@@ -324,7 +300,6 @@ data:extend({
     },
     energy_production = "0W",
     energy_usage = "10MW",
-
     picture = {
       layers = {
         {
@@ -346,7 +321,6 @@ data:extend({
         }
       }
     },
-
     open_sound = sounds.machine_open,
     close_sound = sounds.machine_close,
     working_sound = {
@@ -359,11 +333,6 @@ data:extend({
       fade_out_ticks = 20
     }
   },
-  
--- =========================================================================
--- 4. PULSE-DISCHARGE ACCUMULATOR
--- =========================================================================
-  
   {
     type = "accumulator",
     name = "pulse-discharge-accumulator",
@@ -375,10 +344,8 @@ data:extend({
     corpse = "pulse-discharge-accumulator-remnants",
     dying_explosion = "big-explosion",
     damaged_trigger_effect = hit_effects.entity(),
-
     collision_box = {{-1.8, -1.8}, {1.8, 1.8}},
     selection_box = {{-2.0, -2.0}, {2.0, 2.0}},
-
     energy_source = {
       type = "electric",
       buffer_capacity = "1GJ",
@@ -387,7 +354,6 @@ data:extend({
       output_flow_limit = "250MW"
     },
     heating_energy = "100kW",
-
     chargable_graphics = {
       charge_cooldown = 30,
       discharge_cooldown = 60,
@@ -495,11 +461,9 @@ data:extend({
         color = {r = 0.35, g = 0.85, b = 1.0}
       }
     },
-
     circuit_connector = circuit_connector_definitions["accumulator"],
     circuit_wire_max_distance = default_circuit_wire_max_distance,
     default_output_signal = {type = "virtual", name = "signal-A"},
-
     open_sound = sounds.electric_large_open,
     close_sound = sounds.electric_large_close,
     working_sound = {
@@ -531,14 +495,10 @@ data:extend({
       max_sounds_per_prototype = 3
     }
   },
-  -- =========================================================================
-  -- 5. PLANETARY FIELD PROJECTOR, NO-TARGET MASK & PROXY WALL SEGMENT
-  -- =========================================================================
   {
     type = "trigger-target-type",
     name = "planetary-shield-no-target"
   },
-
   {
     type = "electric-turret",
     name = "planetary-field-projector",
@@ -550,32 +510,24 @@ data:extend({
     corpse = "big-remnants",
     dying_explosion = "big-explosion",
     damaged_trigger_effect = hit_effects.entity(),
-
-    -- 4x6 rectangular footprint (flips to 6x4 when rotated East/West)
     collision_box = {{-1.8, -2.8}, {1.8, 2.8}},
     selection_box = {{-2.0, -3.0}, {2.0, 3.0}},
     turret_base_has_direction = true,
     call_for_help_radius = 0,
-
-    -- No entity has this mask: turret never aims/fires, but still renders the arc preview
     attack_target_mask = {"planetary-shield-no-target"},
-
     surface_conditions = {
       {
         property = "gravity",
         min = 3
       }
     },
-
     energy_source = {
       type = "electric",
       usage_priority = "secondary-input",
-      buffer_capacity = "150MJ",   -- 1/4 of orbital 600 MJ buffer
-      input_flow_limit = "30MW",   -- Holds light waves; heavy waves push into orange & collapse
+      buffer_capacity = "150MJ",
+      input_flow_limit = "30MW",
       drain = "500kW"
     },
-
-    -- Drives native directional placement & hover preview (16.5-17.5 tiles, +/-28 deg arc)
     attack_parameters = {
       type = "beam",
       cooldown = 60,
@@ -598,7 +550,6 @@ data:extend({
         }
       }
     },
-
     graphics_set = {},
     folded_animation = {
       north = {
@@ -658,12 +609,9 @@ data:extend({
         }
       }
     },
-
     open_sound = sounds.machine_open,
     close_sound = sounds.machine_close
   },
-
-  -- Invisible 1x1 proxy wall segment spawned along the 17-tile curved arc
   {
     type = "wall",
     name = "planetary-field-projector-segment",
@@ -687,9 +635,8 @@ data:extend({
     collision_box = {{-0.5, -0.5}, {0.5, 0.5}},
     selection_box = {{-0.5, -0.5}, {0.5, 0.5}},
     damaged_trigger_effect = hit_effects.entity(),
-    -- Keep fire/light explosion immunity for friendly turrets; let enemy physical/acid drain the buffer directly
     resistances = {
-      {type = "fire",      percent = 100},
+      {type = "fire", percent = 100},
       {type = "explosion", percent = 20}
     },
     pictures = {
@@ -701,6 +648,207 @@ data:extend({
       t_up = util.empty_sprite(),
       ending_right = util.empty_sprite(),
       ending_left = util.empty_sprite()
+    }
+  },
+  {
+    type = "assembling-machine",
+    name = "radiative-thermal-manifold",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/radiative-thermal-manifold.png",
+    icon_size = 256,
+    flags = {"placeable-neutral", "placeable-player", "player-creation"},
+    minable = {mining_time = 1.0, result = "radiative-thermal-manifold"},
+    max_health = 2000,
+    corpse = "big-remnants",
+    dying_explosion = "big-explosion",
+    damaged_trigger_effect = hit_effects.entity(),
+    collision_box = {{-2.2, -2.2}, {2.2, 2.2}},
+    selection_box = {{-2.5, -2.5}, {2.5, 2.5}},
+    surface_conditions = {
+      {
+        property = "gravity",
+        min = 0,
+        max = 3
+      }
+    },
+    crafting_categories = {"radiative-heat-rejection"},
+    fixed_recipe = "radiative-heat-rejection",
+    crafting_speed = 1.0,
+    show_recipe_icon = false,
+    show_recipe_icon_on_map = false,
+    effect_receiver = {
+      uses_module_effects = false,
+      uses_beacon_effects = false,
+      uses_surface_effects = false
+    },
+    energy_usage = "42MW",
+    energy_source = {
+      type = "heat",
+      max_temperature = 2000,
+      specific_heat = "12MJ",
+      max_transfer = "20GW",
+      min_working_temperature = 180,
+      minimum_glow_temperature = 700,
+      connections = {
+        { position = {-2, 0}, direction = defines.direction.west },
+        { position = { 2, 0}, direction = defines.direction.east }
+      }
+    },
+    graphics_set = {
+      integration_patch_render_layer = "floor-mechanics",
+      integration_patch = {
+        north = {
+          filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-north-connectors.png",
+          priority = "high",
+          width = 1024,
+          height = 1024,
+          scale = 0.19,
+          shift = util.by_pixel(0, 0)
+        },
+        east = {
+          filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-east-connectors.png",
+          priority = "high",
+          width = 1024,
+          height = 1024,
+          scale = 0.19,
+          shift = util.by_pixel(0, 0)
+        },
+        south = {
+          filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-north-connectors.png",
+          priority = "high",
+          width = 1024,
+          height = 1024,
+          scale = 0.19,
+          shift = util.by_pixel(0, 0)
+        },
+        west = {
+          filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-east-connectors.png",
+          priority = "high",
+          width = 1024,
+          height = 1024,
+          scale = 0.19,
+          shift = util.by_pixel(0, 0)
+        }
+      },
+      animation = {
+        north = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-north.png",
+              priority = "high",
+              width = 1024,
+              height = 1024,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.19,
+              shift = util.by_pixel(0, 0)
+            }
+          }
+        },
+        east = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-east.png",
+              priority = "high",
+              width = 1024,
+              height = 1024,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.19,
+              shift = util.by_pixel(0, 0)
+            }
+          }
+        },
+        south = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-north.png",
+              priority = "high",
+              width = 1024,
+              height = 1024,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.19,
+              shift = util.by_pixel(0, 0)
+            }
+          }
+        },
+        west = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-east.png",
+              priority = "high",
+              width = 1024,
+              height = 1024,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.19,
+              shift = util.by_pixel(0, 0)
+            }
+          }
+        }
+      },
+      working_visualisations = {
+        {
+          fadeout = true,
+		  effect = "flicker",
+          north_animation = {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-north-glow.png",
+            priority = "high",
+            width = 1024,
+            height = 1024,
+            frame_count = 1,
+            line_length = 1,
+            scale = 0.19,
+            shift = util.by_pixel(0, 0),
+            draw_as_glow = true,
+            blend_mode = "additive"
+          },
+          east_animation = {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-east-glow.png",
+            priority = "high",
+            width = 1024,
+            height = 1024,
+            frame_count = 1,
+            line_length = 1,
+            scale = 0.19,
+            shift = util.by_pixel(0, 0),
+            draw_as_glow = true,
+            blend_mode = "additive"
+          },
+          south_animation = {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-north-glow.png",
+            priority = "high",
+            width = 1024,
+            height = 1024,
+            frame_count = 1,
+            line_length = 1,
+            scale = 0.19,
+            shift = util.by_pixel(0, 0),
+            draw_as_glow = true,
+            blend_mode = "additive"
+          },
+          west_animation = {
+            filename = "__advanced-orbital-manufacturing__/graphics/entity/radiative-thermal-manifold/radiative-thermal-manifold-east-glow.png",
+            priority = "high",
+            width = 1024,
+            height = 1024,
+            frame_count = 1,
+            line_length = 1,
+            scale = 0.19,
+            shift = util.by_pixel(0, 0),
+            draw_as_glow = true,
+            blend_mode = "additive"
+          }
+        }
+      }
+    },
+    open_sound = sounds.machine_open,
+    close_sound = sounds.machine_close,
+    working_sound = {
+      sound = { filename = "__base__/sound/heat-exchanger.ogg", volume = 0.45 },
+      audible_distance_modifier = 0.5,
+      fade_in_ticks = 10,
+      fade_out_ticks = 20
     }
   }
 })

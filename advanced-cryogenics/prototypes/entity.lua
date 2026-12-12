@@ -81,9 +81,10 @@ advanced_heat_pipe.heating_radius = 2
 advanced_heat_pipe.fast_replaceable_group = "heat-pipe"
 
 if advanced_heat_pipe.heat_buffer then
-  advanced_heat_pipe.heat_buffer.specific_heat = "2MJ"
+  advanced_heat_pipe.heat_buffer.specific_heat = "3MJ"
   advanced_heat_pipe.heat_buffer.max_temperature = 1500
-  advanced_heat_pipe.heat_buffer.max_transfer = "1.2GW"
+  advanced_heat_pipe.heat_buffer.max_transfer = "4.2GW"
+  advanced_heat_pipe.heat_buffer.min_temperature_gradient = 0.5
 end
 
 -- ==============================================================================

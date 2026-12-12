@@ -229,5 +229,57 @@ data:extend({
     order = "e[accumulator]-c[pulse-discharge-accumulator]",
     allow_productivity = true,
     auto_recycle = false
+  },
+  -- Custom recipe category & hidden thermal-deletion cycle for the Radiative Thermal Manifold
+  {
+    type = "recipe-category",
+    name = "radiative-heat-rejection"
+  },
+  {
+    type = "recipe",
+    name = "radiative-heat-rejection",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/radiative-thermal-manifold.png",
+    icon_size = 256,
+    subgroup = "space-platform",
+    categories = {"radiative-heat-rejection"},
+    enabled = true,
+    hidden = true,
+    hide_from_player_crafting = true,
+    energy_required = 1,
+    ingredients = {},
+    results = {},
+    allow_productivity = false,
+    allow_decomposition = false,
+    auto_recycle = false
+  },
+
+  -- Craftable building recipe (low-gravity orbital fabrication)
+  {
+    type = "recipe",
+    name = "radiative-thermal-manifold",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 30,
+    surface_conditions = {
+      {
+        property = "gravity",
+        min = 0,
+        max = 3
+      }
+    },
+    ingredients = {
+      {type = "item", name = "unbihexium-clad-plate", amount = 30},
+      {type = "item", name = "toroidal-coil-section", amount = 1},
+      {type = "item", name = "braided-carbon-tube",   amount = 40},
+      {type = "item", name = "tungsten-carbide",      amount = 50},
+      {type = "item", name = "quantum-processor",     amount = 25}
+    },
+    results = {
+      {type = "item", name = "radiative-thermal-manifold", amount = 1}
+    },
+    main_product = "radiative-thermal-manifold",
+    order = "z[subspace-aperture]-h[radiative-thermal-manifold]",
+    allow_productivity = false,
+    auto_recycle = false
   }
 })

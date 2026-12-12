@@ -136,5 +136,22 @@ data:extend({
     place_result = "pulse-discharge-accumulator",
     stack_size = 20,
     weight = 100 * kg -- 10 per rocket launch
+  },
+  -- =========================================================================
+  -- RADIATIVE THERMAL MANIFOLD
+  -- =========================================================================
+  {
+    type = "item",
+    name = "radiative-thermal-manifold",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/radiative-thermal-manifold.png",
+    icon_size = 256,
+    subgroup = "space-platform",
+    order = "z[subspace-aperture]-h[radiative-thermal-manifold]",
+    inventory_move_sound = item_sounds.mechanical_inventory_move,
+    pick_sound = item_sounds.mechanical_inventory_pickup,
+    drop_sound = item_sounds.mechanical_inventory_move,
+    place_result = "radiative-thermal-manifold",
+    stack_size = 10,
+    weight = 200 * kg -- 5 per rocket launch
   }
 })
