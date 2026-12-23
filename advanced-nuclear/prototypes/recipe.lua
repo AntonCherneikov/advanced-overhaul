@@ -873,7 +873,7 @@ data:extend({
             {type = "item", name = "wood", amount = 10},
             {type = "fluid", name = "water", amount = 100}
         },
-        results = {{type = "item", name = "ironwood-seed", amount = 2}}
+        results = {{type = "item", name = "ironwood-seed", amount = 20}}
     },
 
     -- ============================================================================

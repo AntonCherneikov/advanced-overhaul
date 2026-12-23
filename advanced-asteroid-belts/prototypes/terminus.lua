@@ -61,7 +61,8 @@ data:extend({
             ["magnetic-field"] = 10,
             ["solar-power"] = 1,
             ["gravity"] = 3,
-            ["pressure"] = 10,
+            ["pressure"] = 30,
+			["robot-energy-usage"] = 0.5,
         },
 
         surface_render_parameters = {

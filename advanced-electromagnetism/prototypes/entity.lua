@@ -43,16 +43,16 @@ data:extend({
     {
         type = "accumulator",
         name = "superconducting-accumulator",
-        icon = "__advanced-electromagnetism__/graphics/entity/superconducting-accumulator/superconducting-accumulator.png",
-        icon_size = 512,
+        icon = "__advanced-electromagnetism__/graphics/icons/superconducting-accumulator.png",
+        icon_size = 256,
         flags = {"placeable-neutral", "player-creation"},
         minable = {mining_time = 0.5, result = "superconducting-accumulator"},
         max_health = 240,
         corpse = "accumulator-remnants",
-        
+
         collision_box = {{-1.9, -0.9}, {1.9, 0.9}},
         selection_box = {{-2.0, -1.0}, {2.0, 1.0}},
-        
+
         energy_source = {
             type = "electric",
             buffer_capacity = "18MJ",
@@ -60,7 +60,7 @@ data:extend({
             input_flow_limit = "600kW",
             output_flow_limit = "600kW"
         },
-        
+
         chargable_graphics = {
             charge_cooldown = 30,
             discharge_cooldown = 60,
@@ -69,15 +69,15 @@ data:extend({
                     {
                         filename = "__advanced-electromagnetism__/graphics/entity/superconducting-accumulator/updated-superconducting-accumulator.png",
                         priority = "extra-high",
-                        width = 256,
-                        height = 150,
-                        shift = {0, -0.25}, 
-                        scale = 0.5
+                        width = 512,
+                        height = 512,
+                        shift = {0, -0.25},
+                        scale = 0.25
                     },
                     {
                         filename = "__advanced-electromagnetism__/graphics/entity/superconducting-accumulator/superconducting-accumulator-shadow.png",
                         priority = "extra-high",
-                        width = 234, 
+                        width = 234,
                         height = 106,
                         shift = {1, 0.2},
                         draw_as_shadow = true,
@@ -89,10 +89,10 @@ data:extend({
                 layers = {
                     {
                         filename = "__advanced-electromagnetism__/graphics/entity/superconducting-accumulator/superconducting-accumulator-charge.png",
-                        width = 356,  
-                        height = 210, 
+                        width = 356,
+                        height = 210,
                         line_length = 3,
-                        frame_count = 12, 
+                        frame_count = 12,
                         shift = {0, -0.4},
                         animation_speed = 0.3,
                         scale = 0.4
@@ -103,10 +103,10 @@ data:extend({
                 layers = {
                     {
                         filename = "__advanced-electromagnetism__/graphics/entity/superconducting-accumulator/superconducting-accumulator-discharge.png",
-                        width = 348,  
-                        height = 214, 
+                        width = 348,
+                        height = 214,
                         line_length = 3,
-                        frame_count = 12, 
+                        frame_count = 12,
                         shift = {0, -0.4},
                         animation_speed = 0.3,
                         scale = 0.4

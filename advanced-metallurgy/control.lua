@@ -25,6 +25,7 @@ local WORMS_PER_DRIP = 2                         -- Magma worms created per 15-t
 
 local ABLATIVE_REPAIR_PACK = "ablative-armor-repair-pack"
 local ABLATIVE_WALL_NAME = "spaceship-ablative-armor"
+local REPAIR_BAY_NAME = "spaceship-repair-bay"
 local ABLATIVE_HEAL_AMOUNT = 250
 local ABLATIVE_REPAIR_PORT_RANGE = 16            -- Range of the spaceship-repair-bay
 local ABLATIVE_PERSONAL_TICK_RATE = 60
@@ -52,6 +53,10 @@ local LAVA_TILE_NAMES = {
 local DEMOLISHER_FILTERS = {
     {filter = "type", type = "segmented-unit"},
     {filter = "type", type = "segment"}
+}
+
+local REPAIR_BAY_FILTERS = {
+    {filter = "name", name = REPAIR_BAY_NAME}
 }
 
 -- ==============================================================================
@@ -476,6 +481,83 @@ end
 -- 3. HELPER FUNCTIONS: ABLATIVE ARMOR LOGIC
 -- ==============================================================================
 
+local function rebuild_repair_bay_registry()
+    local by_surface = {}
+    for _, surface in pairs(game.surfaces) do
+        if surface.valid and surface.platform then
+            local bays = surface.find_entities_filtered({name = REPAIR_BAY_NAME})
+            if #bays > 0 then
+                local map = {}
+                for i = 1, #bays do
+                    local bay = bays[i]
+                    if bay.valid and bay.unit_number then
+                        map[bay.unit_number] = bay
+                    end
+                end
+                if next(map) ~= nil then
+                    by_surface[surface.index] = map
+                end
+            end
+        end
+    end
+    storage.repair_bays_by_surface = by_surface
+end
+
+local function register_repair_bay(entity)
+    if not entity or not entity.valid or not entity.unit_number then return end
+    local surface = entity.surface
+    if not surface or not surface.valid or not surface.platform then return end
+
+    if not storage.repair_bays_by_surface then
+        rebuild_repair_bay_registry()
+    end
+
+    local surface_index = surface.index
+    local bays = storage.repair_bays_by_surface[surface_index]
+    if not bays then
+        bays = {}
+        storage.repair_bays_by_surface[surface_index] = bays
+    end
+    bays[entity.unit_number] = entity
+end
+
+local function unregister_repair_bay(entity)
+    if not entity then return end
+    local unit_number = entity.unit_number
+    if not unit_number then return end
+
+    if storage.bay_repair_pools then
+        storage.bay_repair_pools[unit_number] = nil
+    end
+
+    local by_surface = storage.repair_bays_by_surface
+    if not by_surface then return end
+
+    local surface_index = entity.surface_index or (entity.surface and entity.surface.index)
+    local bays = surface_index and by_surface[surface_index]
+    if bays then
+        bays[unit_number] = nil
+        if next(bays) == nil then
+            by_surface[surface_index] = nil
+        end
+    end
+end
+
+local function clear_surface_repair_bays(event)
+    local by_surface = storage.repair_bays_by_surface
+    if not by_surface then return end
+
+    local bays = by_surface[event.surface_index]
+    if not bays then return end
+
+    if storage.bay_repair_pools then
+        for unit_number in pairs(bays) do
+            storage.bay_repair_pools[unit_number] = nil
+        end
+    end
+    by_surface[event.surface_index] = nil
+end
+
 local function process_personal_ablative_repairs()
     storage.personal_repair_pools = storage.personal_repair_pools or {}
 
@@ -528,16 +610,52 @@ end
 
 local function process_bay_ablative_repairs(event)
     storage.bay_repair_pools = storage.bay_repair_pools or {}
+    if not storage.repair_bays_by_surface then
+        rebuild_repair_bay_registry()
+    end
 
-    for _, surface in pairs(game.surfaces) do
-        local platform = surface.platform
-        if platform then
+    local by_surface = storage.repair_bays_by_surface
+    if not next(by_surface) then return end
+
+    for surface_index, bays_on_surface in pairs(by_surface) do
+        local surface = game.surfaces[surface_index]
+        local platform = surface and surface.valid and surface.platform
+
+        if not platform then
+            for unit_number in pairs(bays_on_surface) do
+                storage.bay_repair_pools[unit_number] = nil
+            end
+            by_surface[surface_index] = nil
+        else
             local is_parked = (platform.speed == 0)
 
             if is_parked or (event.tick % ABLATIVE_TRANSIT_TICK_RATE == 0) then
-                local bays = surface.find_entities_filtered({name = "spaceship-repair-bay"})
-                if #bays > 0 then
+                -- Check tracked bays first; skip scanning ablative walls if no bay has packs or pooled charge
+                local active_bays = {}
+                for unit_number, bay in pairs(bays_on_surface) do
+                    if not bay or not bay.valid then
+                        bays_on_surface[unit_number] = nil
+                        storage.bay_repair_pools[unit_number] = nil
+                    else
+                        local inv = bay.get_inventory(defines.inventory.roboport_material)
+                        local packs_available = inv and inv.valid and inv.get_item_count(ABLATIVE_REPAIR_PACK) or 0
+                        local bay_juice = storage.bay_repair_pools[unit_number] or 0
 
+                        if packs_available > 0 or bay_juice > 0 then
+                            active_bays[#active_bays + 1] = {
+                                bay = bay,
+                                unit_number = unit_number,
+                                inv = inv,
+                                packs_available = packs_available,
+                                bay_juice = bay_juice
+                            }
+                        end
+                    end
+                end
+
+                if next(bays_on_surface) == nil then
+                    by_surface[surface_index] = nil
+                elseif #active_bays > 0 then
                     local damaged_walls = {}
                     local all_walls = surface.find_entities_filtered({name = ABLATIVE_WALL_NAME})
                     for i = 1, #all_walls do
@@ -548,89 +666,84 @@ local function process_bay_ablative_repairs(event)
                     end
 
                     if #damaged_walls > 0 then
-                        for i = 1, #bays do
-                            local bay = bays[i]
-                            if not bay.valid then
-                                storage.bay_repair_pools[bay.unit_number] = nil
-                            else
-                                local inv = bay.get_inventory(defines.inventory.roboport_material)
-                                local packs_available = inv and inv.valid and inv.get_item_count(ABLATIVE_REPAIR_PACK) or 0
-                                local bay_juice = storage.bay_repair_pools[bay.unit_number] or 0
+                        for i = 1, #active_bays do
+                            local entry = active_bays[i]
+                            local bay = entry.bay
+                            local inv = entry.inv
+                            local packs_available = entry.packs_available
+                            local bay_juice = entry.bay_juice
 
-                                if packs_available > 0 or bay_juice > 0 then
-                                    local force = bay.force
-                                    local max_repairs = 1
-                                    local pack_value = ABLATIVE_HEAL_AMOUNT
+                            local force = bay.force
+                            local max_repairs = 1
+                            local pack_value = ABLATIVE_HEAL_AMOUNT
 
-                                    if force then
-                                        if force.technologies["ablative-armor-deployment-2"] and force.technologies["ablative-armor-deployment-2"].researched then
-                                            max_repairs = 10
-                                        elseif force.technologies["ablative-armor-deployment-1"] and force.technologies["ablative-armor-deployment-1"].researched then
-                                            max_repairs = 4
-                                        end
+                            if force then
+                                if force.technologies["ablative-armor-deployment-2"] and force.technologies["ablative-armor-deployment-2"].researched then
+                                    max_repairs = 10
+                                elseif force.technologies["ablative-armor-deployment-1"] and force.technologies["ablative-armor-deployment-1"].researched then
+                                    max_repairs = 4
+                                end
 
-                                        if force.technologies["ablative-armor-optimization"] and force.technologies["ablative-armor-optimization"].researched then
-                                            pack_value = pack_value * 2
-                                        end
-                                    end
-
-                                    local repairs_this_tick = 0
-                                    local bay_pos = bay.position
-
-                                    for j = 1, #damaged_walls do
-                                        local wall = damaged_walls[j]
-                                        if math.abs(wall.position.x - bay_pos.x) <= ABLATIVE_REPAIR_PORT_RANGE and
-                                           math.abs(wall.position.y - bay_pos.y) <= ABLATIVE_REPAIR_PORT_RANGE then
-
-                                            local max_hp = wall.max_health or 1450
-                                            local missing_hp = max_hp - wall.health
-
-                                            if missing_hp > 0 then
-                                                local target_heal = math.min(missing_hp, pack_value)
-
-                                                if bay_juice < target_heal and packs_available > 0 then
-                                                    inv.remove({name = ABLATIVE_REPAIR_PACK, count = 1})
-                                                    packs_available = packs_available - 1
-                                                    bay_juice = bay_juice + pack_value
-                                                end
-
-                                                if bay_juice > 0 then
-                                                    local heal_applied = math.min(target_heal, bay_juice)
-
-                                                    wall.health = wall.health + heal_applied
-                                                    bay_juice = bay_juice - heal_applied
-
-                                                    repairs_this_tick = repairs_this_tick + 1
-
-                                                    local float_y_offset = -0.5 - (repairs_this_tick * 0.3)
-
-                                                    rendering.draw_text({
-                                                        text = "+" .. math.floor(heal_applied),
-                                                        surface = surface,
-                                                        target = wall,
-                                                        target_offset = {0, float_y_offset},
-                                                        color = {r = 0.2, g = 1.0, b = 0.2},
-                                                        time_to_live = 60,
-                                                        alignment = "center"
-                                                    })
-
-                                                    surface.play_sound({
-                                                        path = "ablative-armor-repair-sound",
-                                                        position = wall.position,
-                                                        volume = 0.8
-                                                    })
-                                                end
-                                            end
-
-                                            if repairs_this_tick >= max_repairs then
-                                                break
-                                            end
-                                        end
-                                    end
-
-                                    storage.bay_repair_pools[bay.unit_number] = bay_juice
+                                if force.technologies["ablative-armor-optimization"] and force.technologies["ablative-armor-optimization"].researched then
+                                    pack_value = pack_value * 2
                                 end
                             end
+
+                            local repairs_this_tick = 0
+                            local bay_pos = bay.position
+
+                            for j = 1, #damaged_walls do
+                                local wall = damaged_walls[j]
+                                if math.abs(wall.position.x - bay_pos.x) <= ABLATIVE_REPAIR_PORT_RANGE and
+                                   math.abs(wall.position.y - bay_pos.y) <= ABLATIVE_REPAIR_PORT_RANGE then
+
+                                    local max_hp = wall.max_health or 1450
+                                    local missing_hp = max_hp - wall.health
+
+                                    if missing_hp > 0 then
+                                        local target_heal = math.min(missing_hp, pack_value)
+
+                                        if bay_juice < target_heal and packs_available > 0 then
+                                            inv.remove({name = ABLATIVE_REPAIR_PACK, count = 1})
+                                            packs_available = packs_available - 1
+                                            bay_juice = bay_juice + pack_value
+                                        end
+
+                                        if bay_juice > 0 then
+                                            local heal_applied = math.min(target_heal, bay_juice)
+
+                                            wall.health = wall.health + heal_applied
+                                            bay_juice = bay_juice - heal_applied
+
+                                            repairs_this_tick = repairs_this_tick + 1
+
+                                            local float_y_offset = -0.5 - (repairs_this_tick * 0.3)
+
+                                            rendering.draw_text({
+                                                text = "+" .. math.floor(heal_applied),
+                                                surface = surface,
+                                                target = wall,
+                                                target_offset = {0, float_y_offset},
+                                                color = {r = 0.2, g = 1.0, b = 0.2},
+                                                time_to_live = 60,
+                                                alignment = "center"
+                                            })
+
+                                            surface.play_sound({
+                                                path = "ablative-armor-repair-sound",
+                                                position = wall.position,
+                                                volume = 0.8
+                                            })
+                                        end
+                                    end
+
+                                    if repairs_this_tick >= max_repairs then
+                                        break
+                                    end
+                                end
+                            end
+
+                            storage.bay_repair_pools[entry.unit_number] = bay_juice
                         end
                     end
                 end
@@ -640,8 +753,11 @@ local function process_bay_ablative_repairs(event)
 end
 
 -- ==============================================================================
--- 4. EVENT HANDLERS (ON TICK / ON DEATH)
+-- 4. EVENT HANDLERS (LIFECYCLE / ON TICK / ON DEATH / REMOVAL)
 -- ==============================================================================
+
+script.on_init(rebuild_repair_bay_registry)
+script.on_configuration_changed(rebuild_repair_bay_registry)
 
 -- Keep long-distance demolishers locked onto their targets until they die
 script.on_nth_tick(DEMOLISHER_AGGRO_REFRESH_RATE, refresh_demolisher_aggro)
@@ -656,7 +772,7 @@ script.on_nth_tick(AGGRESSION_CHECK_INTERVAL, function(event)
     local vulcanus = game.surfaces["vulcanus"]
 
     for _, force in pairs(game.forces) do
-        if force.name ~= "enemy" and force.name ~= "neutral" then
+        if #force.players > 0 and force.name ~= "enemy" and force.name ~= "neutral" then
             local pegmatite_total = 0
             for _, surface in pairs(game.surfaces) do
                 local item_stats = force.get_item_production_statistics(surface)
@@ -692,9 +808,9 @@ script.on_nth_tick(AGGRESSION_CHECK_INTERVAL, function(event)
                 })
 
                 for i = 1, #fluid_containers do
-                    local contents = fluid_containers[i].get_fluid_contents()
-                    if contents["supercritical-steam"] then
-                        steam_stored = steam_stored + contents["supercritical-steam"]
+                    local amount = fluid_containers[i].get_fluid_count("supercritical-steam")
+                    if amount > 0 then
+                        steam_stored = steam_stored + amount
                         if steam_stored >= STEAM_AGGRESSION_THRESHOLD then
                             break
                         end
@@ -716,6 +832,24 @@ if process_personal_ablative_repairs then
 end
 
 script.on_nth_tick(ABLATIVE_ORBIT_TICK_RATE, process_bay_ablative_repairs)
+
+local function on_repair_bay_removed(event)
+    unregister_repair_bay(event.entity)
+end
+
+local bay_remove_events = {
+    defines.events.on_space_platform_mined_entity,
+    defines.events.on_player_mined_entity,
+    defines.events.on_robot_mined_entity,
+    defines.events.script_raised_destroy
+}
+
+for i = 1, #bay_remove_events do
+    script.on_event(bay_remove_events[i], on_repair_bay_removed, REPAIR_BAY_FILTERS)
+end
+
+script.on_event(defines.events.on_surface_deleted, clear_surface_repair_bays)
+script.on_event(defines.events.on_surface_cleared, clear_surface_repair_bays)
 
 local function handle_demolisher_death(surface, position, name, unit_number, killer_force)
     if not surface or not surface.valid or not position then return end
@@ -829,14 +963,27 @@ if defines.events.on_segmented_unit_died then
             end
         end)
     end
+
+    -- Track repair bay destruction without colliding with demolisher events
+    script.on_event(defines.events.on_entity_died, on_repair_bay_removed, REPAIR_BAY_FILTERS)
 else
-    -- Factorio 2.0 fallback: on_entity_died fires for the head even when a body segment takes the killing blow
+    -- Factorio 2.0 fallback: combine demolisher death and repair bay destruction on on_entity_died
+    local ENTITY_DIED_FILTERS = {
+        {filter = "type", type = "segmented-unit"},
+        {filter = "type", type = "segment"},
+        {filter = "name", name = REPAIR_BAY_NAME}
+    }
+
     script.on_event(defines.events.on_entity_died, function(event)
         local entity = event.entity
-        if entity and entity.valid and entity.type == "segmented-unit" then
+        if not entity or not entity.valid then return end
+
+        if entity.name == REPAIR_BAY_NAME then
+            unregister_repair_bay(entity)
+        elseif entity.type == "segmented-unit" then
             handle_demolisher_death(entity.surface, entity.position, entity.name, entity.unit_number, event.force)
         end
-    end, DEMOLISHER_FILTERS)
+    end, ENTITY_DIED_FILTERS)
 
     if defines.events.on_post_entity_died then
         script.on_event(defines.events.on_post_entity_died, function(event)
@@ -852,7 +999,7 @@ else
 end
 
 -- ==============================================================================
--- Zero-UPS Pipe Meltdown Intercept (Filtered Events & Filtered Neighbor Scan)
+-- Zero-UPS Pipe Meltdown Intercept & Repair Bay Registration (Filtered Events)
 -- ==============================================================================
 local VANILLA_PIPE_NAMES = {
     "pipe",
@@ -870,18 +1017,20 @@ local DANGEROUS_SOURCE_NAMES = {
 
 local VANILLA_PIPES = {}
 local DANGEROUS_SOURCES = {}
-local MELTDOWN_EVENT_FILTERS = {}
+local BUILD_EVENT_FILTERS = {
+    {filter = "name", name = REPAIR_BAY_NAME}
+}
 
 for i = 1, #VANILLA_PIPE_NAMES do
     local name = VANILLA_PIPE_NAMES[i]
     VANILLA_PIPES[name] = true
-    MELTDOWN_EVENT_FILTERS[#MELTDOWN_EVENT_FILTERS + 1] = {filter = "name", name = name}
+    BUILD_EVENT_FILTERS[#BUILD_EVENT_FILTERS + 1] = {filter = "name", name = name}
 end
 
 for i = 1, #DANGEROUS_SOURCE_NAMES do
     local name = DANGEROUS_SOURCE_NAMES[i]
     DANGEROUS_SOURCES[name] = true
-    MELTDOWN_EVENT_FILTERS[#MELTDOWN_EVENT_FILTERS + 1] = {filter = "name", name = name}
+    BUILD_EVENT_FILTERS[#BUILD_EVENT_FILTERS + 1] = {filter = "name", name = name}
 end
 
 local DANGEROUS_FLUIDS = {
@@ -924,15 +1073,20 @@ local function on_entity_built(event)
     local entity = event.entity or event.created_entity or event.destination
     if not entity or not entity.valid then return end
 
+    if entity.name == REPAIR_BAY_NAME then
+        register_repair_bay(entity)
+        return
+    end
+
     local is_vanilla = VANILLA_PIPES[entity.name]
     local is_dangerous = DANGEROUS_SOURCES[entity.name]
 
     if not is_vanilla and not is_dangerous then return end
 
-    if is_vanilla then
-        local contents = entity.get_fluid_contents()
-        for fluid_name, _ in pairs(contents) do
-            if DANGEROUS_FLUIDS[fluid_name] then
+    if is_vanilla and entity.get_fluid_count() > 0 then
+        for i = 1, entity.fluids_count do
+            local fluid = entity.get_fluid(i)
+            if fluid and DANGEROUS_FLUIDS[fluid.name] then
                 trigger_meltdown(entity.surface, entity.position, entity)
                 return
             end
@@ -972,7 +1126,7 @@ local build_events = {
 }
 
 for i = 1, #build_events do
-    script.on_event(build_events[i], on_entity_built, MELTDOWN_EVENT_FILTERS)
+    script.on_event(build_events[i], on_entity_built, BUILD_EVENT_FILTERS)
 end
 
 -- ==============================================================================

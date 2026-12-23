@@ -217,6 +217,7 @@ local prototypes = {
     effects = {
       {type = "unlock-recipe", recipe = "subspace-aperture-anchor"},
       {type = "unlock-recipe", recipe = "subspace-aperture-chevron-pylon"},
+	  {type = "unlock-recipe", recipe = "metric-stability-dataset"},
       {type = "unlock-recipe", recipe = "subspace-aperture-coil-segment"}
     },
     prerequisites = {
@@ -249,7 +250,11 @@ local prototypes = {
       {
         type = "unlock-recipe",
         recipe = "radiative-thermal-manifold"
-      }
+      },
+	  {
+		type = "unlock-recipe",
+		recipe = "thermal-emissivity-dataset"
+	  },
     },
     prerequisites = {
       "subspace-vacuum-squeezing"
@@ -270,6 +275,88 @@ local prototypes = {
       },
       time = 60
     }
+  },
+  {
+    type = "technology",
+    name = "compute-array",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/compute-array.png",
+    icon_size = 256,
+    effects = {
+      {
+        type = "unlock-recipe",
+        recipe = "diamond-substrate-storage"
+      },
+	  {
+        type = "unlock-recipe",
+        recipe = "compute-array"
+      },
+	  { 
+	    type = "unlock-recipe", 
+		recipe = "storage-matrix-reformatting" 
+	  },
+	  {
+        type = "unlock-recipe",
+        recipe = "solid-state-storage-matrix"
+      },
+	  {
+        type = "unlock-recipe",
+        recipe = "orbital-research-laboratory"
+      },
+	  {
+        type = "unlock-recipe",
+        recipe = "heuristic-dataset"
+      }
+    },
+    prerequisites = {
+      "spin-zero-diamond-processing",
+      "orbital-manufacturing"
+    },
+    unit = {
+      count = 2500,
+      ingredients = {
+        {"automation-science-pack", 1},
+        {"logistic-science-pack", 1},
+        {"chemical-science-pack", 1},
+        {"production-science-pack", 1},
+        {"utility-science-pack", 1},
+        {"space-science-pack", 1},
+        {"metallurgic-science-pack", 1},
+        {"electromagnetic-science-pack", 1},
+        {"agricultural-science-pack", 1},
+        {"cryogenic-science-pack", 1}
+      },
+      time = 60
+    }
+  },
+  {
+    type = "technology",
+    name = "heuristic-research-speed",
+    icons = {
+      {
+        icon = "__base__/graphics/technology/research-speed.png",
+        icon_size = 256,
+        tint = {r = 0.55, g = 0.90, b = 1.0, a = 1.0}
+      }
+    },
+    effects = {
+      {
+        type = "laboratory-speed",
+        modifier = 0.2
+      }
+    },
+    prerequisites = {
+      "research-speed-6",
+      "compute-array"
+    },
+    unit = {
+      count_formula = "1.5^(L-1)*2000",
+      ingredients = {
+        {"heuristic-dataset", 1}
+      },
+      time = 60
+    },
+    max_level = "infinite",
+    upgrade = true
   },
 
   -- =========================================================================
@@ -525,8 +612,11 @@ local gantry_prototypes = {
       usage_priority = "secondary-input",
       drain = "500kW"
     },
+	module_slots = 1,
+    allowed_effects = {"consumption"},
+    allowed_module_categories = {"tensor-stabilization"},
     effect_receiver = {
-      uses_module_effects = false,
+      uses_module_effects = true,
       uses_beacon_effects = false,
       uses_surface_effects = false
     },
@@ -825,6 +915,7 @@ data:extend({
       {type = "unlock-recipe", recipe = "subspace-aperture-gantry-dock"},
       {type = "unlock-recipe", recipe = "inert-metamaterial-cell"},
       {type = "unlock-recipe", recipe = "squeezed-vacuum-cell"},
+	  {type = "unlock-recipe", recipe = "metric-stability-dataset"},
       {type = "unlock-recipe", recipe = "quenched-metamaterial-cell-reannealing"}
     },
     prerequisites = {

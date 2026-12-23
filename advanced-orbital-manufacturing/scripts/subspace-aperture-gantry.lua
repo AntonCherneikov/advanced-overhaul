@@ -1,186 +1,108 @@
+local thermal = require("scripts.thermal-shunt")
+local reactor_ctrl = require("scripts.reactor-controller")
+
 local G = {}
 
-local DOCK_NAME        = "subspace-aperture-gantry-dock"
-local ANCHOR_NAME      = "subspace-aperture-anchor"
-local POWER_SINK_NAME  = "subspace-aperture-power-sink"
-local HEAT_SINK_NAME   = "subspace-aperture-heat-sink"
-local HEAT_GLOW_SPRITE = "subspace-aperture-gantry-heat-glow"
-local HEAT_ICON_SPRITE = "utility/heat_exchange_indication"
+local DOCK_NAME       = "subspace-aperture-gantry-dock"
+local ANCHOR_NAME     = "subspace-aperture-anchor"
+local POWER_SINK_NAME = "subspace-aperture-power-sink"
 
 -- ===========================================================================
--- THERMAL SHUNT TUNING KNOBS
+-- TENSOR STABILIZATION CONTROLLER SPECS (Mk1–Mk3 + Quality Scaling)
 -- ===========================================================================
-local HEAT_CONFIG = {
-  -- North-oriented (unmirrored) local tile center of the single copper heat port
-  port_offset_x    = -1.5,
-  port_offset_y    = -3.5,
-
-  -- Thermodynamics (must match specific_heat / max_temperature on subspace-aperture-heat-sink)
-  heat_mw_per_gw   = 88.0, -- Waste heat per 1 GW umbilical draw
-  specific_heat_mj = 40.0, -- Matches specific_heat = "40MJ" on prototype
-  ambient_temp     = 15.0,
-  max_temp         = 1000.0,
-  passive_cool_mw  = 6.0,  -- Gentle radiative cooling at 1000C so disconnected idle docks cool off
-  poll_interval    = 30,   -- 0.5s thermodynamic & overheat check
-
-  -- Visual copper glow temperature ramp (C)
-  glow_min_temp    = 100.0,
-  glow_max_temp    = 900.0,
-
-  -- Overheat thresholds (C) & structural damage
-  warn_temp        = 750.0,
-  damage_temp      = 850.0,
-  damage_min_dps   = 25.0,  -- HP/s at 850C
-  damage_max_dps   = 120.0, -- HP/s at 1000C
-  warn_text_cd     = 180    -- Min ticks between floating overheat alerts per dock
+local CONTROLLER_SPECS = {
+  ["tensor-stabilization-controller-1"] = { tier = 1, label = "Mk1", power_mult = 1.00, grace_ticks = 420 },
+  ["tensor-stabilization-controller-2"] = { tier = 2, label = "Mk2", power_mult = 0.78, grace_ticks = 600 },
+  ["tensor-stabilization-controller-3"] = { tier = 3, label = "Mk3", power_mult = 0.65, grace_ticks = 840 }
 }
 
--- ===========================================================================
--- HEAT PORT GEOMETRY & THERMAL SHUNT HELPERS
--- ===========================================================================
-local function get_heat_port_position(dock)
-  return {
-    x = dock.position.x + HEAT_CONFIG.port_offset_x,
-    y = dock.position.y + HEAT_CONFIG.port_offset_y
-  }
-end
+local QUALITY_POWER_STEP_PCT = 0.03 -- -3% GW per quality level (max -15% at Legendary)
+local QUALITY_GRACE_STEP_TICKS = 60 -- +1s brownout grace per quality level
 
-local function destroy_heat_glow(entry)
-  if entry.heat_glow and entry.heat_glow.valid then
-    entry.heat_glow.destroy()
-  end
-  entry.heat_glow = nil
-end
-
-local function destroy_heat_icon(entry)
-  if entry.heat_icon and entry.heat_icon.valid then
-    entry.heat_icon.destroy()
-  end
-  entry.heat_icon = nil
-end
-
--- Cleans up any always-on flame icons left over in your save from the previous version
-local function ensure_heat_icon(entry)
-  destroy_heat_icon(entry)
-end
-
-local function destroy_heat_sink(entry)
-  destroy_heat_icon(entry)
-  if entry.heat_sink and entry.heat_sink.valid then
-    entry.heat_sink.destroy()
-  end
-  entry.heat_sink = nil
-end
-
-local function ensure_heat_sink(entry)
-  local dock = entry.dock
+local function get_dock_controller_info(dock)
   if not (dock and dock.valid) then return nil end
-  if not prototypes.entity[HEAT_SINK_NAME] then return nil end
 
-  local pos = get_heat_port_position(dock)
-
-  if entry.heat_sink and entry.heat_sink.valid then
-    local p = entry.heat_sink.position
-    if math.abs(p.x - pos.x) < 0.1 and math.abs(p.y - pos.y) < 0.1 then
-      ensure_heat_icon(entry)
-      return entry.heat_sink
+  local side_ctrl = reactor_ctrl.get_controller(dock.unit_number)
+  if side_ctrl then
+    local spec = CONTROLLER_SPECS[side_ctrl.name]
+    if spec then
+      local q_lvl = side_ctrl.quality_level or 0
+      local q_power_mult = 1.0 - math.min(0.15, q_lvl * QUALITY_POWER_STEP_PCT)
+      return {
+        name          = side_ctrl.name,
+        tier          = spec.tier,
+        label         = spec.label,
+        quality       = side_ctrl.quality,
+        quality_level = q_lvl,
+        power_mult    = spec.power_mult * q_power_mult,
+        grace_ticks   = spec.grace_ticks + (q_lvl * QUALITY_GRACE_STEP_TICKS)
+      }
     end
-    -- Dock rotated/flipped: preserve stored temperature and respawn at new edge tile
-    local saved_temp = entry.heat_sink.temperature
-    destroy_heat_icon(entry)
-    entry.heat_sink.destroy()
-    entry.heat_sink = nil
+  end
 
-    local moved = dock.surface.create_entity({
-      name = HEAT_SINK_NAME,
-      position = pos,
-      force = dock.force,
-      create_build_effect_smoke = false
-    })
-    if moved and moved.valid then
-      moved.destructible = false
-      moved.temperature = saved_temp
+  local inv = dock.get_module_inventory()
+  if not (inv and inv.valid) then return nil end
+
+  for i = 1, #inv do
+    local stack = inv[i]
+    if stack and stack.valid_for_read then
+      local spec = CONTROLLER_SPECS[stack.name]
+      if spec then
+        local q_lvl = (stack.quality and stack.quality.level) or 0
+        local q_power_mult = 1.0 - math.min(0.15, q_lvl * QUALITY_POWER_STEP_PCT)
+        return {
+          name          = stack.name,
+          tier          = spec.tier,
+          label         = spec.label,
+          quality_level = q_lvl,
+          power_mult    = spec.power_mult * q_power_mult,
+          grace_ticks   = spec.grace_ticks + (q_lvl * QUALITY_GRACE_STEP_TICKS)
+        }
+      end
     end
-    entry.heat_sink = moved
-    ensure_heat_icon(entry)
-    return moved
   end
 
-  local existing = dock.surface.find_entity(HEAT_SINK_NAME, pos)
-  if existing and existing.valid then
-    existing.destructible = false
-    entry.heat_sink = existing
-    ensure_heat_icon(entry)
-    return existing
-  end
-
-  local sink = dock.surface.create_entity({
-    name = HEAT_SINK_NAME,
-    position = pos,
-    force = dock.force,
-    create_build_effect_smoke = false
-  })
-  if sink and sink.valid then
-    sink.destructible = false
-    sink.temperature = HEAT_CONFIG.ambient_temp
-  end
-  entry.heat_sink = sink
-  ensure_heat_icon(entry)
-  return sink
+  return nil
 end
 
--- Maps real temperature (100C..900C+) -> normalized glow intensity (0..1)
-local function temp_to_glow(temp)
-  if not temp or temp <= HEAT_CONFIG.glow_min_temp then return 0 end
-  local norm = (temp - HEAT_CONFIG.glow_min_temp) / (HEAT_CONFIG.glow_max_temp - HEAT_CONFIG.glow_min_temp)
-  -- Gentle gamma curve so 250-500C reads as warm ember and 750C+ flares bright white-orange
-  return math.max(0, math.min(1, norm ^ 0.85))
-end
+-- ===========================================================================
+-- GANTRY DOCK THERMAL SHUNT PROFILE (Shared via scripts/thermal-shunt.lua)
+-- ===========================================================================
+local HEAT_MW_PER_GW = 88.0 -- Waste heat per 1 GW umbilical draw
 
-local function get_heat_tint(glow, temp, tick)
-  local speed = (temp >= HEAT_CONFIG.warn_temp) and 0.45 or 0.22
-  local amp   = (temp >= HEAT_CONFIG.damage_temp) and 0.10 or 0.04
-  local shimmer = 1.0 + amp * math.sin((tick or 0) * speed) * glow
-  local h = math.min(1.0, glow * shimmer)
-  return {
-    r = math.min(1.0, h * 1.15),
-    g = math.min(1.0, h * (0.38 + 0.62 * h)),
-    b = math.min(1.0, h * h * 0.88),
-    a = 1
-  }
-end
+local DOCK_THERMAL_PROFILE = {
+  heat_sink_name    = "subspace-aperture-heat-sink",
+  heat_glow_sprite  = "subspace-aperture-gantry-heat-glow",
+  heat_icon_sprite  = "utility/heat_exchange_indication",
+  glow_render_layer = "higher-object-under",
 
-local function update_dock_heat_glow(entry, temp, tick)
-  local dock = entry.dock
-  if not (dock and dock.valid) then
-    destroy_heat_glow(entry)
-    return
-  end
+  -- North-oriented (unmirrored) local tile center of the single copper heat port
+  port_offset_x     = -1.5,
+  port_offset_y     = -3.5,
+  rotate_port       = false,
+  hover_icon_dy     = -0.50,
+  hover_icon_scale  = 0.7,
 
-  local glow = temp_to_glow(temp)
-  if glow <= 0.005 then
-    if entry.heat_glow and entry.heat_glow.valid then
-      entry.heat_glow.visible = false
-    end
-    return
-  end
+  -- Thermodynamics (must match specific_heat / max_temperature on subspace-aperture-heat-sink)
+  specific_heat_mj  = 40.0,
+  ambient_temp      = 15.0,
+  max_temp          = 1000.0,
+  passive_cool_mw   = 6.0,
 
-  if not helpers.is_valid_sprite_path(HEAT_GLOW_SPRITE) then return end
+  -- Visual copper glow temperature ramp (C)
+  glow_min_temp     = 100.0,
+  glow_max_temp     = 900.0,
 
-  local tint = get_heat_tint(glow, temp, tick)
-  if not (entry.heat_glow and entry.heat_glow.valid) then
-    entry.heat_glow = rendering.draw_sprite({
-      sprite = HEAT_GLOW_SPRITE,
-      surface = dock.surface,
-      target = dock,
-      tint = tint,
-      render_layer = "higher-object-under"
-    })
-  else
-    entry.heat_glow.visible = true
-    entry.heat_glow.color = tint
-  end
-end
+  -- Overheat thresholds (C) & structural damage
+  warn_temp         = 750.0,
+  damage_temp       = 850.0,
+  damage_min_dps    = 25.0,
+  damage_max_dps    = 120.0,
+  warn_text_cd      = 180,
+  warn_text_dy      = -4.4
+}
+
+thermal.register_profile(DOCK_NAME, DOCK_THERMAL_PROFILE)
 
 -- ===========================================================================
 -- POWER SINK HELPERS
@@ -275,15 +197,32 @@ local CONFIG = {
 -- ===========================================================================
 local function ensure_storage()
   storage.aperture_gantries = storage.aperture_gantries or {
-    docks             = {}, -- [dock_unit_number] = entry
-    claimed_chevrons  = {}, -- [chevron_unit_number] = dock_unit_number
-    deploying         = {}, -- [dock_unit_number] = true (active telescoping animations only)
-    hover_icons       = {}, -- [player_index] = LuaRenderObject
-    next_poll_tick    = 0,
-    next_thermal_tick = 0,
-    last_thermal_tick = 0
+    docks            = {}, -- [dock_unit_number] = entry
+    claimed_chevrons = {}, -- [chevron_unit_number] = dock_unit_number
+    deploying        = {}, -- [dock_unit_number] = true (active telescoping animations only)
+    next_poll_tick   = 0
   }
   return storage.aperture_gantries
+end
+
+local function cleanup_legacy_thermal_fields(g)
+  if g.hover_icons then
+    for _, obj in pairs(g.hover_icons) do
+      if obj and obj.valid then obj.destroy() end
+    end
+    g.hover_icons = nil
+  end
+  for _, entry in pairs(g.docks) do
+    if entry.heat_glow and entry.heat_glow.valid then
+      entry.heat_glow.destroy()
+    end
+    if entry.heat_icon and entry.heat_icon.valid then
+      entry.heat_icon.destroy()
+    end
+    entry.heat_glow = nil
+    entry.heat_icon = nil
+    entry.heat_sink = nil
+  end
 end
 
 local function set_dock_enabled(dock, enabled)
@@ -317,60 +256,12 @@ local function show_status_text(surface, position, text, color)
   rendering.draw_text({
     text = text,
     surface = surface,
-    target = {position.x, position.y - 4.4},
-    color = color or {r = 0.8, g = 0.95, b = 1.0},
+    target = { position.x, position.y - 4.4 },
+    color = color or { r = 0.8, g = 0.95, b = 1.0 },
     scale = 1.05,
     alignment = "center",
     time_to_live = 150
   })
-end
-
-local function step_dock_thermal(entry, tick, dt_sec)
-  local dock = entry.dock
-  if not (dock and dock.valid) then return false end
-
-  local hsink = ensure_heat_sink(entry)
-  if not (hsink and hsink.valid) then return true end
-
-  local temp = hsink.temperature or HEAT_CONFIG.ambient_temp
-
-  -- Inject waste heat proportional to this dock's live GW share
-  local load_gw = entry.dock_load_gw or 0
-  local heat_mw = load_gw * HEAT_CONFIG.heat_mw_per_gw
-
-  -- Light passive radiative cooling toward ambient so disconnected idle docks cool down
-  local excess_frac = math.max(0, (temp - HEAT_CONFIG.ambient_temp) / (HEAT_CONFIG.max_temp - HEAT_CONFIG.ambient_temp))
-  local cool_mw = HEAT_CONFIG.passive_cool_mw * excess_frac
-
-  local delta_t = ((heat_mw - cool_mw) * dt_sec) / HEAT_CONFIG.specific_heat_mj
-  local new_temp = math.max(HEAT_CONFIG.ambient_temp, math.min(HEAT_CONFIG.max_temp, temp + delta_t))
-  hsink.temperature = new_temp
-  entry.last_temp = new_temp
-
-  -- Periodic structural damage above 850C until cooled or destroyed
-  if new_temp >= HEAT_CONFIG.damage_temp then
-    local span = math.max(1, HEAT_CONFIG.max_temp - HEAT_CONFIG.damage_temp)
-    local severity = math.max(0, math.min(1, (new_temp - HEAT_CONFIG.damage_temp) / span))
-    local dps = HEAT_CONFIG.damage_min_dps + (HEAT_CONFIG.damage_max_dps - HEAT_CONFIG.damage_min_dps) * severity
-    local dmg = dps * dt_sec
-
-    if tick >= (entry.next_warn_text_tick or 0) then
-      entry.next_warn_text_tick = tick + HEAT_CONFIG.warn_text_cd
-      show_status_text(
-        dock.surface,
-        dock.position,
-        string.format("OVERHEATING: %.0f°C", new_temp),
-        {r = 1.0, g = 0.22, b = 0.12}
-      )
-    end
-
-    dock.damage(dmg, dock.force, "fire")
-    if not dock.valid then
-      return false
-    end
-  end
-
-  return true
 end
 
 local YOKE_SPRITES_16 = {
@@ -461,7 +352,7 @@ local function spawn_idle_yoke(entry)
   entry.visuals.yoke = rendering.draw_sprite({
     sprite = "subspace-aperture-gantry-yoke-north",
     surface = dock.surface,
-    target = {dock.position.x + CONFIG.yoke_shift_x, dock.position.y + CONFIG.yoke_shift_y},
+    target = { dock.position.x + CONFIG.yoke_shift_x, dock.position.y + CONFIG.yoke_shift_y },
     x_scale = CONFIG.yoke_scale,
     y_scale = CONFIG.yoke_scale,
     render_layer = "higher-object-above"
@@ -473,7 +364,6 @@ local function update_boom_geometry(entry, progress)
   local b = entry.boom
   if not (v and b) then return end
 
-  -- Smooth cubic ease-out telescoping curve
   local p = math.max(0, math.min(1, progress))
   local ease = 1 - ((1 - p) ^ 3)
   local cur_len = b.span_len * ease
@@ -487,11 +377,11 @@ local function update_boom_geometry(entry, progress)
 
       if seg.base and seg.base.valid then
         seg.base.visible = visible
-        if visible then seg.base.target = {px, py} end
+        if visible then seg.base.target = { px, py } end
       end
       if seg.glow and seg.glow.valid then
         seg.glow.visible = visible
-        if visible then seg.glow.target = {px, py} end
+        if visible then seg.glow.target = { px, py } end
       end
     end
   end
@@ -555,13 +445,13 @@ local function build_boom_visuals(entry, instant)
   }
 
   local segs = {}
-  local initial_tint = {r = 0.18, g = 0.24, b = 0.28, a = 1}
+  local initial_tint = { r = 0.18, g = 0.24, b = 0.28, a = 1 }
 
   for i = 1, seg_count do
     local base_obj = rendering.draw_sprite({
       sprite = "subspace-aperture-gantry-truss",
       surface = surface,
-      target = {entry.boom.start_x, entry.boom.start_y},
+      target = { entry.boom.start_x, entry.boom.start_y },
       x_scale = CONFIG.truss_x_scale,
       y_scale = seg_y_scale,
       orientation = orientation,
@@ -571,7 +461,7 @@ local function build_boom_visuals(entry, instant)
     local glow_obj = rendering.draw_sprite({
       sprite = "subspace-aperture-gantry-truss-glow",
       surface = surface,
-      target = {entry.boom.start_x, entry.boom.start_y},
+      target = { entry.boom.start_x, entry.boom.start_y },
       x_scale = CONFIG.truss_x_scale,
       y_scale = seg_y_scale,
       orientation = orientation,
@@ -579,7 +469,7 @@ local function build_boom_visuals(entry, instant)
       visible = false,
       render_layer = "light-effect"
     })
-    segs[i] = {base = base_obj, glow = glow_obj}
+    segs[i] = { base = base_obj, glow = glow_obj }
   end
 
   local yoke_sprite, yoke_rotation = get_yoke_sprite_and_rotation(orientation)
@@ -587,7 +477,7 @@ local function build_boom_visuals(entry, instant)
   local yoke_obj = rendering.draw_sprite({
     sprite = yoke_sprite,
     surface = surface,
-    target = {sx, sy},
+    target = { sx, sy },
     x_scale = CONFIG.yoke_scale,
     y_scale = CONFIG.yoke_scale,
     orientation = yoke_rotation,
@@ -597,7 +487,7 @@ local function build_boom_visuals(entry, instant)
   local clamp_obj = rendering.draw_sprite({
     sprite = "subspace-aperture-gantry-clamp",
     surface = surface,
-    target = {entry.boom.start_x, entry.boom.start_y},
+    target = { entry.boom.start_x, entry.boom.start_y },
     x_scale = CONFIG.clamp_scale,
     y_scale = CONFIG.clamp_scale,
     orientation = (orientation + CONFIG.clamp_rot_offset) % 1,
@@ -639,6 +529,7 @@ local function unlink_dock(entry, show_msg)
   entry.boom = nil
   entry.deployed = false
   entry.dock_load_gw = 0
+  thermal.set_heat_mw(entry.id, 0)
 
   destroy_boom_visuals(entry)
   zero_power_sink(entry)
@@ -646,7 +537,7 @@ local function unlink_dock(entry, show_msg)
     set_dock_enabled(entry.dock, false)
     spawn_idle_yoke(entry)
     if show_msg then
-      show_status_text(entry.dock.surface, entry.dock.position, "Gantry unlinked", {r = 1.0, g = 0.65, b = 0.25})
+      show_status_text(entry.dock.surface, entry.dock.position, "Gantry unlinked", { r = 1.0, g = 0.65, b = 0.25 })
     end
   end
 end
@@ -696,14 +587,14 @@ local function try_link_dock(entry, instant, quiet)
           surface,
           dock.position,
           string.format("Aperture already has %d/%d Gantry Docks", CONFIG.max_docks_per_aperture, CONFIG.max_docks_per_aperture),
-          {r = 1.0, g = 0.45, b = 0.2}
+          { r = 1.0, g = 0.45, b = 0.2 }
         )
       else
         show_status_text(
           surface,
           dock.position,
           string.format("No unclaimed Chevron Pylon within %d tiles", CONFIG.max_reach),
-          {r = 1.0, g = 0.8, b = 0.3}
+          { r = 1.0, g = 0.8, b = 0.3 }
         )
       end
     end
@@ -716,9 +607,7 @@ local function try_link_dock(entry, instant, quiet)
   entry.anchor_id = best_anchor and best_anchor.unit_number or nil
   g.claimed_chevrons[entry.chevron_id] = entry.id
 
-  -- Keep paused during telescoping deploy; unpause on clamp lock (or hold for Phase 5 gate)
   set_dock_enabled(dock, instant and (not CONFIG.standby_until_gated))
-
   build_boom_visuals(entry, instant)
 
   if not quiet then
@@ -727,7 +616,7 @@ local function try_link_dock(entry, instant, quiet)
       surface,
       dock.position,
       string.format("Gantry linked (%d/%d — min %d)", linked, CONFIG.max_docks_per_aperture, CONFIG.min_docks_per_aperture),
-      {r = 0.35, g = 0.95, b = 1.0}
+      { r = 0.35, g = 0.95, b = 1.0 }
     )
     play_sound_safe(surface, "utility/build_medium", dock.position, 0.75)
   end
@@ -743,33 +632,29 @@ function G.register_dock(entity, instant)
   local g = ensure_storage()
   local id = entity.unit_number
   if g.docks[id] then
-    ensure_heat_sink(g.docks[id])
+    thermal.attach(entity)
     return
   end
 
   local entry = {
-    id = id,
-    dock = entity,
-    chevron = nil,
-    chevron_id = nil,
-    anchor = nil,
-    anchor_id = nil,
-    boom = nil,
-    visuals = nil,
-    power_sink = nil,
-    heat_sink = nil,
-    heat_icon = nil,
-    heat_glow = nil,
-    dock_load_gw = 0,
-    last_temp = HEAT_CONFIG.ambient_temp,
-    next_warn_text_tick = 0,
-    deployed = false,
+    id                = id,
+    dock              = entity,
+    chevron           = nil,
+    chevron_id        = nil,
+    anchor            = nil,
+    anchor_id         = nil,
+    boom              = nil,
+    visuals           = nil,
+    power_sink        = nil,
+    dock_load_gw      = 0,
+    deployed          = false,
     deploy_start_tick = 0,
-    gated_active = not CONFIG.standby_until_gated
+    gated_active      = not CONFIG.standby_until_gated
   }
 
   g.docks[id] = entry
-  ensure_heat_sink(entry)
+  thermal.attach(entity)
+  thermal.set_heat_mw(id, 0)
   try_link_dock(entry, instant, instant)
 end
 
@@ -777,14 +662,12 @@ function G.unregister_dock(entity)
   if not (entity and entity.valid and entity.name == DOCK_NAME) then return end
   local g = ensure_storage()
   local entry = g.docks[entity.unit_number]
+  thermal.detach(entity)
   if not entry then return end
 
   unlink_dock(entry, false)
   destroy_boom_visuals(entry)
   destroy_power_sink(entry)
-  destroy_heat_icon(entry)
-  destroy_heat_sink(entry)
-  destroy_heat_glow(entry)
   g.docks[entity.unit_number] = nil
 end
 
@@ -793,7 +676,6 @@ function G.on_built(entity)
   if entity.name == DOCK_NAME then
     G.register_dock(entity, false)
   elseif CHEVRON_SET[entity.name] or entity.name == ANCHOR_NAME then
-    -- Wake any previously placed shoreline docks now within reach
     local g = ensure_storage()
     for _, entry in pairs(g.docks) do
       if entry.dock and entry.dock.valid and not (entry.chevron and entry.chevron.valid) then
@@ -802,6 +684,8 @@ function G.on_built(entity)
         end
       end
     end
+  elseif thermal.is_managed(entity.name) then
+    thermal.on_built(entity)
   end
 end
 
@@ -824,59 +708,64 @@ function G.on_removed(entity)
         unlink_dock(entry, true)
       end
     end
+  elseif thermal.is_managed(entity.name) then
+    thermal.on_removed(entity)
   end
 end
 
 function G.on_rotated(entity)
-  if not (entity and entity.valid and entity.name == DOCK_NAME) then return end
-  local g = ensure_storage()
-  local entry = g.docks[entity.unit_number]
-  if entry then
-    ensure_heat_sink(entry)
-  end
+  thermal.on_rotated(entity)
 end
 
 function G.on_flipped(entity)
-  G.on_rotated(entity)
+  thermal.on_flipped(entity)
 end
 
 function G.scan_all()
   local g = ensure_storage()
+  cleanup_legacy_thermal_fields(g)
+
   for id, entry in pairs(g.docks) do
     if not (entry.dock and entry.dock.valid) then
       unlink_dock(entry, false)
       destroy_boom_visuals(entry)
       destroy_power_sink(entry)
-      destroy_heat_icon(entry)
-      destroy_heat_sink(entry)
-      destroy_heat_glow(entry)
+      thermal.detach(id)
       g.docks[id] = nil
     else
-      ensure_heat_sink(entry)
+      thermal.attach(entry.dock)
+      thermal.set_heat_mw(id, (entry.dock_load_gw or 0) * HEAT_MW_PER_GW)
     end
   end
+
   for _, surface in pairs(game.surfaces) do
-    local found = surface.find_entities_filtered({name = DOCK_NAME})
+    local found = surface.find_entities_filtered({ name = DOCK_NAME })
     for _, dock in pairs(found) do
       G.register_dock(dock, true)
     end
   end
+
+  thermal.scan_all()
 end
 
 function G.on_init()
   ensure_storage()
+  thermal.on_init()
   G.scan_all()
 end
 
 function G.on_configuration_changed()
   ensure_storage()
+  thermal.on_configuration_changed()
   G.scan_all()
 end
 
 -- ===========================================================================
--- PER-TICK ANIMATION, THERMODYNAMICS & PERIODIC GLOW / STATUS SYNC
+-- PER-TICK ANIMATION, SHARED THERMAL STEP & TRUSS STATUS SYNC
 -- ===========================================================================
 function G.on_tick(event)
+  thermal.on_tick(event)
+
   local g = storage.aperture_gantries
   if not g then return end
   local tick = event.tick
@@ -902,31 +791,7 @@ function G.on_tick(event)
     end
   end
 
-  -- 2. Low-frequency thermal shunt injection & overheat damage (~2x/sec)
-  if tick >= (g.next_thermal_tick or 0) then
-    local last = g.last_thermal_tick or tick
-    local dt_sec = math.max(0, math.min(2.0, (tick - last) / 60))
-    if dt_sec == 0 then dt_sec = HEAT_CONFIG.poll_interval / 60 end
-    g.last_thermal_tick = tick
-    g.next_thermal_tick = tick + HEAT_CONFIG.poll_interval
-
-    for id, entry in pairs(g.docks) do
-      local dock = entry.dock
-      if not (dock and dock.valid) then
-        unlink_dock(entry, false)
-        destroy_boom_visuals(entry)
-        destroy_power_sink(entry)
-        destroy_heat_icon(entry)
-        destroy_heat_sink(entry)
-        destroy_heat_glow(entry)
-        g.docks[id] = nil
-      else
-        step_dock_thermal(entry, tick, dt_sec)
-      end
-    end
-  end
-
-  -- 3. Per-dock live truss & copper heat-pipe glow feedback (~5x/sec)
+  -- 2. Per-dock live truss glow feedback (~5x/sec)
   if tick >= (g.next_poll_tick or 0) then
     g.next_poll_tick = tick + CONFIG.status_poll_interval
     local pulse = 0.82 + 0.18 * math.sin(tick * 0.08)
@@ -938,15 +803,10 @@ function G.on_tick(event)
         unlink_dock(entry, false)
         destroy_boom_visuals(entry)
         destroy_power_sink(entry)
-        destroy_heat_icon(entry)
-        destroy_heat_sink(entry)
-        destroy_heat_glow(entry)
+        thermal.detach(id)
         g.docks[id] = nil
       else
-        local temp = (entry.heat_sink and entry.heat_sink.valid and entry.heat_sink.temperature)
-          or entry.last_temp or HEAT_CONFIG.ambient_temp
-        entry.last_temp = temp
-        update_dock_heat_glow(entry, temp, tick)
+        local temp = thermal.get_temperature(id, DOCK_THERMAL_PROFILE.ambient_temp)
 
         if entry.chevron and not entry.chevron.valid then
           unlink_dock(entry, true)
@@ -955,27 +815,22 @@ function G.on_tick(event)
           local sink_brownout = sink and sink.valid and sink.power_usage > 0
             and sink.electric_buffer_size > 0
             and (sink.energy / sink.electric_buffer_size) < 0.75
+          local has_ctrl = (get_dock_controller_info(dock) ~= nil)
 
-          if temp >= HEAT_CONFIG.damage_temp then
-            -- Critical thermal alarm -> red-orange strobe
+          if temp >= DOCK_THERMAL_PROFILE.damage_temp then
             local k = blink and 1.0 or 0.25
-            set_truss_glow_tint(entry, {r = 1.0 * k, g = 0.18 * k, b = 0.06 * k, a = 1})
-          elseif temp >= HEAT_CONFIG.warn_temp then
-            -- Thermal warning -> hot amber pulse
-            set_truss_glow_tint(entry, {r = 1.0 * pulse, g = 0.45 * pulse, b = 0.08 * pulse, a = 1})
+            set_truss_glow_tint(entry, { r = 1.0 * k, g = 0.18 * k, b = 0.06 * k, a = 1 })
+          elseif temp >= DOCK_THERMAL_PROFILE.warn_temp then
+            set_truss_glow_tint(entry, { r = 1.0 * pulse, g = 0.45 * pulse, b = 0.08 * pulse, a = 1 })
           elseif is_dock_circuit_disabled(dock) then
-            -- Circuit SCRAM active -> dim crimson hold indicator
-            set_truss_glow_tint(entry, {r = 0.65, g = 0.12, b = 0.10, a = 1})
+            set_truss_glow_tint(entry, { r = 0.65, g = 0.12, b = 0.10, a = 1 })
           elseif not is_dock_enabled(dock) then
-            -- Standby (linked & pressurized, waiting for Aperture dial)
-            set_truss_glow_tint(entry, {r = 0.14, g = 0.22, b = 0.26, a = 1})
-          elseif dock.status == defines.entity_status.working and not sink_brownout then
-            -- Healthy dock + umbilical power bus
-            set_truss_glow_tint(entry, {r = 0.35 * pulse, g = 0.90 * pulse, b = 1.0 * pulse, a = 1})
+            set_truss_glow_tint(entry, { r = 0.14, g = 0.22, b = 0.26, a = 1 })
+          elseif dock.status == defines.entity_status.working and not sink_brownout and has_ctrl then
+            set_truss_glow_tint(entry, { r = 0.35 * pulse, g = 0.90 * pulse, b = 1.0 * pulse, a = 1 })
           else
-            -- Starved, fluid output full, or GW grid brownout -> warning amber flicker
             local k = blink and 0.95 or 0.30
-            set_truss_glow_tint(entry, {r = 1.0 * k, g = 0.42 * k, b = 0.08 * k, a = 1})
+            set_truss_glow_tint(entry, { r = 1.0 * k, g = 0.42 * k, b = 0.08 * k, a = 1 })
           end
         end
       end
@@ -984,16 +839,18 @@ function G.on_tick(event)
 end
 
 -- ===========================================================================
--- PHASE 5 GATING & THERMAL TELEMETRY API (Called by scripts/subspace-aperture.lua)
+-- PHASE 5 GATING, CONTROLLER & THERMAL TELEMETRY API
 -- ===========================================================================
 function G.get_aperture_status(anchor_unit_number)
   local g = ensure_storage()
   local linked, deployed, working = 0, 0, 0
+  local stabilized = 0
+  local tier_sum, pmult_sum, grace_sum = 0, 0, 0
   local circuit_disabled = 0
   local docks = {}
   local total_load_w = 0
   local ratio_sum, ratio_count = 0, 0
-  local max_temp = HEAT_CONFIG.ambient_temp
+  local max_temp = DOCK_THERMAL_PROFILE.ambient_temp
   local temp_sum, temp_count = 0, 0
   local warning_docks, overheating_docks = 0, 0
 
@@ -1006,19 +863,27 @@ function G.get_aperture_status(anchor_unit_number)
         circuit_disabled = circuit_disabled + 1
       end
 
-      local t = (entry.heat_sink and entry.heat_sink.valid and entry.heat_sink.temperature)
-        or entry.last_temp or HEAT_CONFIG.ambient_temp
+      local t = thermal.get_temperature(entry.id, DOCK_THERMAL_PROFILE.ambient_temp)
       if t > max_temp then max_temp = t end
       temp_sum = temp_sum + t
       temp_count = temp_count + 1
-      if t >= HEAT_CONFIG.damage_temp then
+      if t >= DOCK_THERMAL_PROFILE.damage_temp then
         overheating_docks = overheating_docks + 1
-      elseif t >= HEAT_CONFIG.warn_temp then
+      elseif t >= DOCK_THERMAL_PROFILE.warn_temp then
         warning_docks = warning_docks + 1
       end
 
       if entry.deployed then
         deployed = deployed + 1
+
+        local ctrl = get_dock_controller_info(entry.dock)
+        if ctrl then
+          stabilized = stabilized + 1
+          tier_sum   = tier_sum + ctrl.tier
+          pmult_sum  = pmult_sum + ctrl.power_mult
+          grace_sum  = grace_sum + ctrl.grace_ticks
+        end
+
         if is_dock_enabled(entry.dock) and entry.dock.status == defines.entity_status.working then
           working = working + 1
         end
@@ -1039,26 +904,31 @@ function G.get_aperture_status(anchor_unit_number)
   local min_req = CONFIG.min_docks_per_aperture or 4
 
   return {
-    required          = min_req,
-    max_allowed       = CONFIG.max_docks_per_aperture,
-    linked            = linked,
-    deployed          = deployed,
-    working           = working,
-    circuit_disabled  = circuit_disabled,
-    circuit_scram     = (circuit_disabled > 0),
-    overdrive_docks   = math.max(0, working - min_req),
-    all_linked        = (linked >= min_req and deployed >= min_req),
-    all_working       = (linked >= min_req and deployed >= min_req and working >= min_req),
-    power_ratio       = power_ratio,
-    power_ok          = (ratio_count == 0) or (power_ratio >= 0.75),
-    load_gw           = total_load_w / 1e9,
-    max_temp          = max_temp,
-    avg_temp          = (temp_count > 0) and (temp_sum / temp_count) or HEAT_CONFIG.ambient_temp,
-    warning_docks     = warning_docks,
-    overheating_docks = overheating_docks,
-    warn_temp         = HEAT_CONFIG.warn_temp,
-    damage_temp       = HEAT_CONFIG.damage_temp,
-    docks             = docks
+    required            = min_req,
+    max_allowed         = CONFIG.max_docks_per_aperture,
+    linked              = linked,
+    deployed            = deployed,
+    working             = working,
+    stabilized          = stabilized,
+    stabilized_ok       = (stabilized >= min_req),
+    avg_controller_tier = (stabilized > 0) and (tier_sum / stabilized) or 0,
+    power_mult          = (stabilized > 0) and (pmult_sum / stabilized) or 1.0,
+    grace_ticks         = (stabilized > 0) and math.floor(grace_sum / stabilized) or 420,
+    circuit_disabled    = circuit_disabled,
+    circuit_scram       = (circuit_disabled > 0),
+    overdrive_docks     = math.max(0, working - min_req),
+    all_linked          = (linked >= min_req and deployed >= min_req),
+    all_working         = (linked >= min_req and deployed >= min_req and working >= min_req),
+    power_ratio         = power_ratio,
+    power_ok            = (ratio_count == 0) or (power_ratio >= 0.75),
+    load_gw             = total_load_w / 1e9,
+    max_temp            = max_temp,
+    avg_temp            = (temp_count > 0) and (temp_sum / temp_count) or DOCK_THERMAL_PROFILE.ambient_temp,
+    warning_docks       = warning_docks,
+    overheating_docks   = overheating_docks,
+    warn_temp           = DOCK_THERMAL_PROFILE.warn_temp,
+    damage_temp         = DOCK_THERMAL_PROFILE.damage_temp,
+    docks               = docks
   }
 end
 
@@ -1073,6 +943,7 @@ function G.set_aperture_power_load(anchor_unit_number, total_watts)
       else
         zero_power_sink(entry)
         entry.dock_load_gw = 0
+        thermal.set_heat_mw(entry.id, 0)
       end
     end
   end
@@ -1083,10 +954,11 @@ function G.set_aperture_power_load(anchor_unit_number, total_watts)
   local per_dock_w  = total_watts / count
   local per_dock_gw = per_dock_w / 1e9
   local j_per_tick  = per_dock_w / 60
-  local target_buf  = math.max(1e6, j_per_tick * 4) -- 4 ticks of headroom at any load level
+  local target_buf  = math.max(1e6, j_per_tick * 4)
 
   for _, entry in ipairs(active_entries) do
     entry.dock_load_gw = per_dock_gw
+    thermal.set_heat_mw(entry.id, per_dock_gw * HEAT_MW_PER_GW)
     local sink = ensure_power_sink(entry)
     if sink and sink.valid then
       if math.abs(sink.electric_buffer_size - target_buf) > 1e5 then
@@ -1108,6 +980,7 @@ function G.set_aperture_active(anchor_unit_number, active)
       if not active then
         zero_power_sink(entry)
         entry.dock_load_gw = 0
+        thermal.set_heat_mw(entry.id, 0)
       end
     end
   end
@@ -1131,61 +1004,13 @@ function G.get_dock_anchor_id(dock_unit_number)
 end
 
 function G.get_dock_temperature(dock_unit_number)
+  return thermal.get_temperature(dock_unit_number, DOCK_THERMAL_PROFILE.ambient_temp)
+end
+
+function G.get_dock_controller(dock_unit_number)
   local g = storage.aperture_gantries
   local entry = g and g.docks and g.docks[dock_unit_number]
-  if not entry then return HEAT_CONFIG.ambient_temp end
-  if entry.heat_sink and entry.heat_sink.valid then
-    return entry.heat_sink.temperature or HEAT_CONFIG.ambient_temp
-  end
-  return entry.last_temp or HEAT_CONFIG.ambient_temp
+  return (entry and entry.dock and entry.dock.valid) and get_dock_controller_info(entry.dock) or nil
 end
-
--- ===========================================================================
--- HOVER-ONLY HEAT PORT INDICATOR
--- ===========================================================================
-local function destroy_hover_icon(player_index)
-  local g = storage.aperture_gantries
-  if not (g and g.hover_icons) then return end
-  local obj = g.hover_icons[player_index]
-  if obj and obj.valid then
-    obj.destroy()
-  end
-  g.hover_icons[player_index] = nil
-end
-
-function G.on_selected_entity_changed(event)
-  local player_index = event.player_index
-  destroy_hover_icon(player_index)
-
-  local player = game.get_player(player_index)
-  if not (player and player.valid) then return end
-
-  local sel = player.selected
-  if not (sel and sel.valid) then return end
-
-  local is_dock = (sel.name == DOCK_NAME)
-    or (sel.name == "entity-ghost" and sel.ghost_name == DOCK_NAME)
-  if not is_dock then return end
-
-  if not helpers.is_valid_sprite_path(HEAT_ICON_SPRITE) then return end
-
-  local g = ensure_storage()
-  g.hover_icons = g.hover_icons or {}
-
-  g.hover_icons[player_index] = rendering.draw_sprite({
-    sprite = HEAT_ICON_SPRITE,
-    surface = sel.surface,
-    target = {
-      entity = sel,
-      offset = { HEAT_CONFIG.port_offset_x, HEAT_CONFIG.port_offset_y - 0.50 }
-    },
-    x_scale = 0.7,
-    y_scale = 0.7,
-    render_layer = "entity-info-icon",
-    players = { player }
-  })
-end
-
-script.on_event(defines.events.on_selected_entity_changed, G.on_selected_entity_changed)
 
 return G

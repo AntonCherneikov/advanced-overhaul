@@ -234,22 +234,22 @@ end
 local reactor = data.raw["fusion-reactor"]["fusion-reactor"]
 if reactor then
     reactor.max_fluid_usage = 40 / 60
-    reactor.input_fluid_box.volume = 1000
-    reactor.output_fluid_box.volume = 1000
+    reactor.input_fluid_box.volume = 200
+    reactor.output_fluid_box.volume = 200
 end
 
 local generator = data.raw["fusion-generator"]["fusion-generator"]
 if generator then
     generator.max_fluid_usage = 20 / 60
-    generator.input_fluid_box.volume = 1000
-    generator.output_fluid_box.volume = 1000
+    generator.input_fluid_box.volume = 50
+    generator.output_fluid_box.volume = 50
 end
 
 local fk_recipe = data.raw.recipe["fluoroketone"]
 if fk_recipe and fk_recipe.results then
     for _, res in pairs(fk_recipe.results) do
         if res.name == "fluoroketone-hot" then
-            res.amount = 100
+            res.amount = 500
         end
     end
 end
@@ -257,9 +257,16 @@ end
 local fk_cooling = data.raw.recipe["fluoroketone-cooling"]
 if fk_cooling then
     fk_cooling.ingredients = {
-        { type = "fluid", name = "fluoroketone-hot", amount = 100 }
+        { type = "fluid", name = "fluoroketone-hot", amount = 100, ignored_by_stats = 100 }
     }
     fk_cooling.results = {
-        { type = "fluid", name = "fluoroketone-cold", amount = 100, temperature = -150 }
+        {
+            type = "fluid",
+            name = "fluoroketone-cold",
+            amount = 100,
+            temperature = -150,
+            ignored_by_stats = 100,
+            ignored_by_productivity = 100
+        }
     }
 end

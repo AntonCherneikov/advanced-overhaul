@@ -62,6 +62,7 @@ data:extend({
             ["solar-power"] = 50,
             ["gravity"] = 2,
             ["pressure"] = 10,
+			["robot-energy-usage"] = 0.5,
         },
         map_gen_settings = scoria_map_gen(),
 

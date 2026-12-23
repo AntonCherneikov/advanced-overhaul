@@ -39,6 +39,16 @@ local collider_circuit_connector = circuit_connector_definitions.create_vector(
   }
 )
 
+local compute_array_circuit_connector = circuit_connector_definitions.create_vector(
+  universal_connector_template,
+  {
+    { variation = 26, main_offset = util.by_pixel(30, -14),  shadow_offset = util.by_pixel(34, -10), show_shadow = true }, -- North (3x2)
+    { variation = 26, main_offset = util.by_pixel(16, -28),  shadow_offset = util.by_pixel(20, -24), show_shadow = true }, -- East  (2x3)
+    { variation = 26, main_offset = util.by_pixel(30,  14),  shadow_offset = util.by_pixel(34,  18), show_shadow = true }, -- South (3x2)
+    { variation = 26, main_offset = util.by_pixel(-16, 28),  shadow_offset = util.by_pixel(-12, 32), show_shadow = true }  -- West  (2x3)
+  }
+)
+
 data:extend({
   {
     type = "assembling-machine",
@@ -155,7 +165,6 @@ data:extend({
     name = "particle-accelerator",
     icon = "__advanced-orbital-manufacturing__/graphics/icons/particle-accelerator.png",
     icon_size = 256,
-    enabled = false,
     flags = {"placeable-neutral", "placeable-player", "player-creation"},
     minable = {mining_time = 2.0, result = "particle-accelerator"},
     max_health = 20000,
@@ -185,8 +194,14 @@ data:extend({
       emissions_per_minute = { pollution = 0 }
     },
     energy_usage = "1242MW",
-    module_slots = 8,
-    allowed_effects = {"consumption", "speed", "productivity", "pollution", "quality"},
+    module_slots = 4,
+    allowed_effects = {"consumption", "speed", "productivity"},
+    allowed_module_categories = {"luminosity-optics", "speed", "efficiency"},
+    effect_receiver = {
+      uses_module_effects = true,
+      uses_beacon_effects = true,
+      uses_surface_effects = false
+    },
     fluid_boxes = {
       {
         production_type = "input",
@@ -675,8 +690,11 @@ data:extend({
     crafting_speed = 1.0,
     show_recipe_icon = false,
     show_recipe_icon_on_map = false,
+    module_slots = 2,
+    allowed_effects = {"consumption"},
+    allowed_module_categories = {"blackbody-harmonic"},
     effect_receiver = {
-      uses_module_effects = false,
+      uses_module_effects = true,
       uses_beacon_effects = false,
       uses_surface_effects = false
     },
@@ -849,6 +867,317 @@ data:extend({
       audible_distance_modifier = 0.5,
       fade_in_ticks = 10,
       fade_out_ticks = 20
+    }
+  },
+  -- =========================================================================
+  -- COMPUTE ARRAY (3x2 North/South, 2x3 East/West — Electric + Waste Heat)
+  -- =========================================================================
+  {
+    type = "assembling-machine",
+    name = "compute-array",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/compute-array.png",
+    icon_size = 256,
+    flags = {"placeable-neutral", "placeable-player", "player-creation"},
+    minable = {mining_time = 0.5, result = "compute-array"},
+    max_health = 500,
+    corpse = "medium-remnants",
+    dying_explosion = "medium-explosion",
+    damaged_trigger_effect = hit_effects.entity(),
+
+    -- 3x2 when facing North/South; rotates cleanly to 2x3 for East/West
+    collision_box = {{-1.29, -0.79}, {1.29, 0.79}},
+    selection_box = {{-1.5, -1.0}, {1.5, 1.0}},
+
+    circuit_wire_max_distance = assembling_machine_circuit_wire_max_distance,
+    circuit_connector = compute_array_circuit_connector,
+
+    crafting_categories = {"compute"},
+    crafting_speed = 1.0,
+    module_slots = 1,
+    allowed_module_categories = {"ai-agent"},
+    allowed_effects = {"consumption", "speed"},
+    effect_receiver = {
+      uses_module_effects = true,
+      uses_beacon_effects = false,
+      uses_surface_effects = true
+    },
+
+    energy_usage = "10MW",
+    energy_source = {
+      type = "electric",
+      usage_priority = "secondary-input",
+      emissions_per_minute = { pollution = 0 }
+    },
+
+    -- Single pass-through fluid box: East & West lower-half ports chain directly side-by-side
+    fluid_boxes = {
+      {
+        production_type = "input",
+        pipe_picture = nil,
+        pipe_covers = pipe_cov,
+        volume = 1000,
+        pipe_connections = {
+          {
+            flow_direction = "input-output",
+            direction = defines.direction.west,
+            position = {-1, 0.5}
+          },
+          {
+            flow_direction = "input-output",
+            direction = defines.direction.east,
+            position = {1, 0.5}
+          }
+        },
+        secondary_draw_orders = { north = -1 }
+      }
+    },
+    fluid_boxes_off_when_no_fluid_recipe = false,
+
+    graphics_set = {
+      animation = {
+        north = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/compute-array/compute-array-north.png",
+              priority = "high",
+              width = 260,
+              height = 202,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.4,
+              shift = util.by_pixel(4, 6)    
+            }
+          }
+        },
+        east = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/compute-array/compute-array-east.png",
+              priority = "high",
+              width = 212,
+              height = 270,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.4,
+              shift = util.by_pixel(-4, 0)
+            }
+          }
+        },
+        south = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/compute-array/compute-array-south.png",
+              priority = "high",
+              width = 260,
+              height = 202,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.4,
+              shift = util.by_pixel(-2, -6)   
+            }
+          }
+        },
+        west = {
+          layers = {
+            {
+              filename = "__advanced-orbital-manufacturing__/graphics/entity/compute-array/compute-array-west.png",
+              priority = "high",
+              width = 212,
+              height = 270,
+              frame_count = 1,
+              line_length = 1,
+              scale = 0.4,
+              shift = util.by_pixel(4, -2)
+            }
+          }
+        }
+      }
+    },
+
+    open_sound = sounds.machine_open,
+    close_sound = sounds.machine_close,
+    working_sound = {
+      sound = {
+        filename = "__advanced-orbital-manufacturing__/sound/compute-array/compute-drone.ogg",
+        volume = 0.55
+      },
+      idle_sound = {
+        filename = "__advanced-orbital-manufacturing__/sound/compute-array/compute-drone.ogg",
+        volume = 0.2,
+        speed = 0.85
+      },
+      audible_distance_modifier = 0.5,
+      fade_in_ticks = 10,
+      fade_out_ticks = 20,
+      max_sounds_per_prototype = 3
+    }
+  },
+
+  -- =========================================================================
+  -- COMPUTE ARRAY HIDDEN THERMAL SHUNT (1x1 South Dead-Center Heat Output)
+  -- =========================================================================
+  {
+    type = "heat-pipe",
+    name = "compute-array-heat-sink",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/compute-array.png",
+    icon_size = 256,
+    flags = {
+      "not-on-map",
+      "not-blueprintable",
+      "not-deconstructable",
+      "not-flammable",
+      "not-repairable",
+      "not-rotatable"
+    },
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    selectable_in_game = false,
+    max_health = 100,
+    collision_mask = { layers = {} },
+    collision_box = {{-0.3, -0.3}, {0.3, 0.3}},
+    heat_buffer = {
+      max_temperature = 1000,
+      specific_heat = "5MJ",
+      max_transfer = "1GW",
+      default_temperature = 15,
+      min_working_temperature = 15,
+      minimum_glow_temperature = 350,
+      connections = {
+        { position = {0, 0}, direction = defines.direction.north },
+        { position = {0, 0}, direction = defines.direction.east },
+        { position = {0, 0}, direction = defines.direction.south },
+        { position = {0, 0}, direction = defines.direction.west }
+      }
+    }
+  },
+
+-- =========================================================================
+  -- ORBITAL RESEARCH LABORATORY (6x6, Low-G, 2x Speed, 80% Drain, 6 Modules)
+  -- =========================================================================
+  {
+    type = "lab",
+    name = "orbital-research-laboratory",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/orbital-research-laboratory-icon.png",
+    icon_size = 256,
+    flags = {"placeable-neutral", "placeable-player", "player-creation"},
+    minable = {mining_time = 0.8, result = "orbital-research-laboratory"},
+    max_health = 1000,
+    corpse = "big-remnants",
+    dying_explosion = "big-explosion",
+    damaged_trigger_effect = hit_effects.entity(),
+    collision_box = {{-2.7, -2.7}, {2.7, 2.7}},
+    selection_box = {{-3.0, -3.0}, {3.0, 3.0}},
+    surface_conditions = {
+      {
+        property = "gravity",
+        min = 0,
+        max = 3
+      }
+    },
+    researching_speed = 2,
+    science_pack_drain_rate_percent = 80,
+    uses_quality_drain_modifier = true,
+    module_slots = 6,
+    allowed_effects = {"consumption", "speed", "productivity", "pollution", "quality"},
+    energy_usage = "20MW",
+    energy_source = {
+      type = "electric",
+      usage_priority = "secondary-input",
+      emissions_per_minute = { pollution = 0 }
+    },
+    heating_energy = "200kW",
+    inputs = {
+      "heuristic-dataset",
+      "metric-stability-dataset",
+      "beam-coherence-dataset",
+      "thermal-emissivity-dataset",
+      "decoherence-model-dataset",
+      "field-topology-dataset",
+	  "plasma-dynamics-dataset",
+	  "neutron-flux-dataset"
+    },
+    on_animation = {
+      layers = {
+        {
+          filename = "__advanced-orbital-manufacturing__/graphics/entity/orbital-research-laboratory/orbital-research-laboratory.png",
+          priority = "high",
+          width = 1024,
+          height = 1024,
+          frame_count = 1,
+          line_length = 1,
+          scale = 0.22,
+          shift = util.by_pixel(0, 0)
+        }
+      }
+    },
+    off_animation = {
+      layers = {
+        {
+          filename = "__advanced-orbital-manufacturing__/graphics/entity/orbital-research-laboratory/orbital-research-laboratory.png",
+          priority = "high",
+          width = 1024,
+          height = 1024,
+          frame_count = 1,
+          line_length = 1,
+          scale = 0.22,
+          shift = util.by_pixel(0, 0)
+        }
+      }
+    },
+    open_sound = sounds.machine_open,
+    close_sound = sounds.machine_close,
+    working_sound = {
+      sound = { filename = "__base__/sound/lab.ogg", volume = 0.7 },
+      audible_distance_modifier = 0.7,
+      fade_in_ticks = 4,
+      fade_out_ticks = 20
+    }
+  },
+
+  -- =========================================================================
+  -- ORBITAL RESEARCH LABORATORY HIDDEN THERMAL SHUNT (6x6, 4 Dual-Axis Corners)
+  -- =========================================================================
+  {
+    type = "heat-pipe",
+    name = "orbital-research-laboratory-heat-sink",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/orbital-research-laboratory-icon.png",
+    icon_size = 256,
+    flags = {
+      "not-on-map",
+      "not-blueprintable",
+      "not-deconstructable",
+      "not-flammable",
+      "not-repairable",
+      "not-rotatable"
+    },
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    selectable_in_game = false,
+    max_health = 100,
+    collision_mask = { layers = {} },
+    -- 6x6 collision box encloses all four corner ports (±2.5) and centers cleanly on the lab
+    collision_box = {{-2.7, -2.7}, {2.7, 2.7}},
+    heat_buffer = {
+      max_temperature = 1000,
+      specific_heat = "10MJ",
+      max_transfer = "2GW",
+      default_temperature = 15,
+      min_working_temperature = 15,
+      minimum_glow_temperature = 350,
+      connections = {
+        -- NW corner
+        { position = {-2.5, -2.5}, direction = defines.direction.north },
+        { position = {-2.5, -2.5}, direction = defines.direction.west },
+        -- NE corner
+        { position = { 2.5, -2.5}, direction = defines.direction.north },
+        { position = { 2.5, -2.5}, direction = defines.direction.east },
+        -- SE corner
+        { position = { 2.5,  2.5}, direction = defines.direction.south },
+        { position = { 2.5,  2.5}, direction = defines.direction.east },
+        -- SW corner
+        { position = {-2.5,  2.5}, direction = defines.direction.south },
+        { position = {-2.5,  2.5}, direction = defines.direction.west }
+      }
     }
   }
 })

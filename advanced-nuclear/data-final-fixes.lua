@@ -322,3 +322,78 @@ add_ingredient("storage-tank", "glass", 4)
 add_ingredient("fluid-wagon", "glass", 4)
 add_ingredient("biochamber", "glass", 20)
 add_ingredient("agricultural-tower", "glass", 10)
+
+-- ==============================================================================
+-- OFFSHORE CONCRETE ENFORCEMENT (Zero-UPS Collision Mask)
+-- ==============================================================================
+local collision_mask_util = require("collision-mask-util")
+local default_masks = require("collision-mask-defaults")
+local util = require("util")
+
+local LAYER_NAME = "oil-derrick-restricted"
+
+if not data.raw["collision-layer"][LAYER_NAME] then
+  data:extend({
+    {
+      type = "collision-layer",
+      name = LAYER_NAME
+    }
+  })
+end
+
+local foundation = data.raw.tile["oil-derrick-foundation"]
+if foundation then
+  local tile_mask = util.copy(collision_mask_util.get_mask(foundation))
+  tile_mask.layers[LAYER_NAME] = true
+  foundation.collision_mask = tile_mask
+end
+
+local ALLOWED_TYPES = {
+  ["pipe"] = true,
+  ["pipe-to-ground"] = true,
+  ["storage-tank"] = true,
+  ["pump"] = true,
+  ["electric-pole"] = true,
+  ["lamp"] = true
+}
+
+local SKIP_TYPES = {
+  ["tile"] = true,
+  ["character"] = true,
+  ["car"] = true,
+  ["spider-vehicle"] = true,
+  ["unit"] = true,
+  ["resource"] = true,
+  ["item-entity"] = true,
+  ["corpse"] = true,
+  ["tree"] = true,
+  ["cliff"] = true,
+  ["simple-entity"] = true,
+  ["fish"] = true
+}
+
+local function is_fluid_mining_drill(proto)
+  if proto.type ~= "mining-drill" or not proto.resource_categories then
+    return false
+  end
+  for _, category in pairs(proto.resource_categories) do
+    if category == "basic-fluid" then
+      return true
+    end
+  end
+  return false
+end
+
+for type_name, _ in pairs(default_masks) do
+  if not ALLOWED_TYPES[type_name] and not SKIP_TYPES[type_name] and data.raw[type_name] then
+    for _, proto in pairs(data.raw[type_name]) do
+      if not is_fluid_mining_drill(proto) then
+        local mask = util.copy(collision_mask_util.get_mask(proto))
+        if mask.layers["object"] then
+          mask.layers[LAYER_NAME] = true
+          proto.collision_mask = mask
+        end
+      end
+    end
+  end
+end

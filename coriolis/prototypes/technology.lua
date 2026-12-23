@@ -256,6 +256,7 @@ data:extend({
     },
     effects = {
       {type = "unlock-recipe", recipe = "quantum-stabilizer"},
+	  {type = "unlock-recipe", recipe = "decoherence-model-dataset"},
       {type = "unlock-recipe", recipe = "metallic-hydrogen"},
       {type = "unlock-recipe", recipe = "bottle-metallic-hydrogen"},
       {type = "unlock-recipe", recipe = "empty-bottled-metallic-hydrogen"}

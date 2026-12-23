@@ -426,11 +426,11 @@ data:extend({
       {type = "item",  name = "penning-trap", amount = 1}
     },
     results = {
-      {type = "item", name = "antiproton-penning-trap", amount = 1}
+      {type = "item", name = "antiproton-penning-trap", amount = 1, ignored_by_productivity = 1}
     },
     main_product = "antiproton-penning-trap",
     order = "d[coronal]-c[antiproton-bottling]",
-    allow_productivity = false,
+    allow_productivity = true,
     auto_recycle = false
   },
 
@@ -498,7 +498,7 @@ data:extend({
     },
     main_product = "positron",
     order = "d[coronal]-f[positron-spallation]",
-    allow_productivity = false,
+    allow_productivity = true,
     auto_recycle = false
   },
   {
@@ -540,7 +540,7 @@ data:extend({
     },
     main_product = "antihydrogen",
     order = "d[coronal]-h[antihydrogen-synthesis]",
-    allow_productivity = false,
+    allow_productivity = true,
     auto_recycle = false
   },
   {
@@ -800,8 +800,9 @@ data:extend({
     },
     results = {
       {type = "fluid", name = "molten-silicon", amount = 25},
-      {type = "item",  name = "glass",          amount = 25},
-      {type = "item",  name = "stone",          amount = 15}
+      {type = "item",  name = "glass", amount_min = 12, amount_max = 24},
+      {type = "item",  name = "stone", amount_min = 4, amount_max = 16},
+  	  {type = "item", name = "carbon", amount_min = 2, amount_max = 12}
     },
     main_product = "molten-silicon",
     icon = "__advanced-asteroid-belts__/graphics/icons/molten-regolith.png",
@@ -848,7 +849,7 @@ data:extend({
     energy_required = 5,
     ingredients = {
       {type = "item",  name = "promethium-shard", amount = 4},
-      {type = "fluid", name = "sulfuric-acid",    amount = 40}
+      {type = "fluid", name = "sulfuric-acid",    amount = 12}
     },
     results = {
       {type = "item",  name = "diamond-shard",       amount = 4},
@@ -898,7 +899,7 @@ data:extend({
       {type = "item", name = "diamond-shard", amount = 2}
     },
     results = {
-      {type = "item", name = "diamond-grit", amount = 4}
+      {type = "item", name = "diamond-grit", amount_min = 8, amount_max = 16}
     },
     main_product = "diamond-grit",
     icon = "__advanced-asteroid-belts__/graphics/icons/diamond-grit.png",

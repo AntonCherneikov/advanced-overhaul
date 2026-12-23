@@ -33,6 +33,7 @@ data:extend({
       { type = "unlock-recipe", recipe = "rf-accelerator-cryomodule" },
       { type = "unlock-recipe", recipe = "collider-detector-core" },
       { type = "unlock-recipe", recipe = "collider-shielding-segment" },
+	  { type = "unlock-recipe", recipe = "beam-coherence-dataset"},
       { type = "unlock-recipe", recipe = "particle-accelerator" }
     },
     prerequisites = {

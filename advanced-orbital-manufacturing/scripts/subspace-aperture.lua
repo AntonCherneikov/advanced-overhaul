@@ -20,7 +20,7 @@ local MIN_REQUIRED_GANTRIES  = 4    -- Minimum actively working docks to dial & 
 local PRIME_TIMEOUT_TICKS    = 300  -- 5.0s for docks to spin up after clicking Dial
 local BROWNOUT_WARN_TICKS    = 60   -- 1.0s debounce before warning/flickering (ignores 1-tick blips)
 local DIAL_STALL_ABORT_TICKS = 300  -- 5.0s stalled mid-dial before aborting cleanly back to standby
-local BROWNOUT_GRACE_TICKS   = 420  -- 7.0s grace window while open before wormhole collapses
+local BROWNOUT_GRACE_TICKS   = 420  -- 7.0s fallback grace window while open before wormhole collapses
 
 -- Dynamic multi-GW power draw curve (split across all active shoreline Gantry Docks)
 local CHEVRON_POWER_GW       = {0.25, 0.5, 1, 2, 4, 8, 16, 32} -- Doubles every chevron
@@ -612,14 +612,14 @@ local function finish_opening(ap)
   game.print({"", "[Subspace Aperture] All 8 chevrons locked. Metric throat stabilized."})
 end
 
-local function update_opening(ap, id, tick)
+local function update_opening(ap, id, tick, power_mult)
   local anchor = ap.anchor
   if not (anchor and anchor.valid) then return end
 
   local done, impact_now = opening_fx.update(ap, tick)
   if impact_now then
     ap.tear_played = true
-    gantry.set_aperture_power_load(id, IGNITION_POWER_GW * 1e9)
+    gantry.set_aperture_power_load(id, IGNITION_POWER_GW * (power_mult or 1.0) * 1e9)
     play_sound(anchor.surface, "subspace-aperture-open", anchor.position, 1.0)
     local open_ticks = math.floor(OPEN_SOUND_DURATION_SEC * 60)
     ap.hum_start_tick = tick + math.max(1, open_ticks - HUM_CROSSFADE_TICKS)
@@ -654,6 +654,13 @@ local function initiate_manual_dial(id, ap, tick)
   local deployed = st.deployed or 0
   if deployed < MIN_REQUIRED_GANTRIES then
     return false, string.format("Need at least %d deployed Gantry Docks (%d/%d).", MIN_REQUIRED_GANTRIES, deployed, MIN_REQUIRED_GANTRIES)
+  end
+
+  if not st.stabilized_ok then
+    return false, string.format(
+      "Need Tensor Stabilization Controllers in %d+ deployed docks (%d/%d).",
+      MIN_REQUIRED_GANTRIES, st.stabilized or 0, MIN_REQUIRED_GANTRIES
+    )
   end
 
   if st.circuit_scram then
@@ -703,9 +710,14 @@ local function update_dock_gui(player, dock)
   end
 
   local frame = player.gui.relative[GUI_FRAME_NAME]
-  if frame and frame.valid and not (frame.inner and frame.inner.lbl_temp) then
-    frame.destroy()
-    frame = nil
+  if frame and frame.valid then
+  local is_remote = (player.controller_type == defines.controllers.remote)
+  frame.style.left_margin = is_remote and 0 or 435
+    local anchor = frame.anchor
+    if not (frame.inner and frame.inner.lbl_temp and anchor and anchor.position == defines.relative_gui_position.bottom) then
+      frame.destroy()
+      frame = nil
+    end
   end
 
   if not (frame and frame.valid) then
@@ -716,12 +728,12 @@ local function update_dock_gui(player, dock)
       direction = "vertical",
       anchor = {
         gui = defines.relative_gui_type.assembling_machine_gui,
-        position = defines.relative_gui_position.right,
+        position = defines.relative_gui_position.bottom,
         name = DOCK_NAME
       }
     })
-    frame.style.minimal_width = 280
-    frame.style.maximal_width = 320
+    frame.style.minimal_width = 440
+    frame.style.maximal_width = 448
 
     local inner = frame.add({
       type = "frame",
@@ -733,6 +745,11 @@ local function update_dock_gui(player, dock)
     inner.add({ type = "label", name = "lbl_state" })
     inner.add({ type = "label", name = "lbl_ring" })
     inner.add({ type = "label", name = "lbl_docks" })
+
+    local stab_lbl = inner.add({ type = "label", name = "lbl_stab" })
+    stab_lbl.style.single_line = false
+    stab_lbl.style.maximal_width = 270
+
     inner.add({ type = "label", name = "lbl_power" })
 
     local temp_lbl = inner.add({ type = "label", name = "lbl_temp" })
@@ -770,6 +787,7 @@ local function update_dock_gui(player, dock)
   local anchor_id = gantry.get_dock_anchor_id(dock.unit_number)
   local ap        = anchor_id and storage.apertures and storage.apertures[anchor_id] or nil
   local dock_temp = gantry.get_dock_temperature(dock.unit_number)
+  local dock_ctrl = gantry.get_dock_controller(dock.unit_number)
 
   frame.tags = { anchor_id = anchor_id or 0, dock_id = dock.unit_number }
 
@@ -777,6 +795,14 @@ local function update_dock_gui(player, dock)
     inner.lbl_state.caption = "Status: [color=orange]Unlinked Dock[/color]"
     inner.lbl_ring.caption  = "Ring Segments: —"
     inner.lbl_docks.caption = "Gantry Docks: Place within 44 tiles of a Chevron"
+    if dock_ctrl then
+      local q_str = (dock_ctrl.quality_level > 0) and string.format(" Q%d", dock_ctrl.quality_level) or ""
+      inner.lbl_stab.caption = string.format("Tensor Lock: %s%s installed (Unlinked)", dock_ctrl.label, q_str)
+      inner.lbl_stab.style.font_color = {r = 0.65, g = 0.90, b = 1.0}
+    else
+      inner.lbl_stab.caption = "Tensor Lock: None installed"
+      inner.lbl_stab.style.font_color = {r = 1.0, g = 0.68, b = 0.20}
+    end
     inner.lbl_power.caption = "Umbilical Load: 0.00 GW"
     inner.lbl_temp.caption  = string.format("Thermal Shunt: %.0f°C", dock_temp)
     inner.lbl_temp.style.font_color = {r = 0.85, g = 0.92, b = 1.0}
@@ -786,15 +812,20 @@ local function update_dock_gui(player, dock)
     return
   end
 
-  local built    = count_built_slices(ap)
-  local st       = gantry.get_aperture_status(anchor_id)
-  local deployed = st.deployed or 0
-  local working  = st.working or 0
-  local load_gw  = st.load_gw or 0
-  local buf_pct  = math.floor((st.power_ratio or 1) * 100 + 0.5)
-  local max_temp = st.max_temp or dock_temp
-  local warn_t   = st.warn_temp or 750
-  local dmg_t    = st.damage_temp or 850
+  local built     = count_built_slices(ap)
+  local st        = gantry.get_aperture_status(anchor_id)
+  local deployed  = st.deployed or 0
+  local working   = st.working or 0
+  local stab      = st.stabilized or 0
+  local stab_ok   = (st.stabilized_ok == true)
+  local pmult     = st.power_mult or 1.0
+  local grace_sec = (st.grace_ticks or BROWNOUT_GRACE_TICKS) / 60
+  local load_gw   = st.load_gw or 0
+  local buf_pct   = math.floor((st.power_ratio or 1) * 100 + 0.5)
+  local max_temp  = st.max_temp or dock_temp
+  local warn_t    = st.warn_temp or 750
+  local dmg_t     = st.damage_temp or 850
+  local this_ctrl = dock_ctrl and dock_ctrl.label or "None"
 
   local state_text = ap.state
   if ap.state == "building" then
@@ -802,10 +833,12 @@ local function update_dock_gui(player, dock)
   elseif ap.state == "standby" then
     if st.circuit_scram then
       state_text = "[color=red]Standby — Circuit SCRAM[/color]"
-    elseif deployed >= MIN_REQUIRED_GANTRIES then
-      state_text = "[color=cyan]Standby — Ready to Dial[/color]"
-    else
+    elseif deployed < MIN_REQUIRED_GANTRIES then
       state_text = "[color=yellow]Standby — Need 4+ Docks[/color]"
+    elseif not stab_ok then
+      state_text = string.format("[color=yellow]Standby — Need Controllers (%d/%d)[/color]", stab, MIN_REQUIRED_GANTRIES)
+    else
+      state_text = "[color=cyan]Standby — Ready to Dial[/color]"
     end
   elseif ap.state == "priming" then
     state_text = "[color=yellow]Priming Gantry Docks...[/color]"
@@ -814,9 +847,9 @@ local function update_dock_gui(player, dock)
     state_text = string.format("[color=orange]Dialing — Chevron %d/8[/color]", next_c)
   elseif ap.state == "opening" then
     if ap.tear_played then
-      state_text = "[color=cyan]IGNITING THROAT (64 GW)[/color]"
+      state_text = string.format("[color=cyan]IGNITING THROAT (%.0f GW)[/color]", IGNITION_POWER_GW * pmult)
     else
-      state_text = "[color=yellow]LAUNCHING SEED ORB (32 GW)[/color]"
+      state_text = string.format("[color=yellow]LAUNCHING SEED ORB (%.0f GW)[/color]", CHEVRON_POWER_GW[8] * pmult)
     end
   elseif ap.state == "open" then
     state_text = "[color=green]WORMHOLE OPEN[/color]"
@@ -827,6 +860,21 @@ local function update_dock_gui(player, dock)
   inner.lbl_state.caption = "Status: " .. state_text
   inner.lbl_ring.caption  = string.format("Ring Segments: %d / 24", built)
   inner.lbl_docks.caption = string.format("Gantry Docks: %d deployed / %d working (min %d)", deployed, working, MIN_REQUIRED_GANTRIES)
+
+  if stab_ok then
+    inner.lbl_stab.caption = string.format(
+      "Tensor Lock: %d/%d+ (%s | %.0f%% GW · %.0fs grace)",
+      stab, MIN_REQUIRED_GANTRIES, this_ctrl, pmult * 100, grace_sec
+    )
+    inner.lbl_stab.style.font_color = {r = 0.40, g = 0.95, b = 1.0}
+  else
+    inner.lbl_stab.caption = string.format(
+      "Tensor Lock: %d/%d — Insert Controllers (Dock: %s)",
+      stab, MIN_REQUIRED_GANTRIES, this_ctrl
+    )
+    inner.lbl_stab.style.font_color = {r = 1.0, g = 0.65, b = 0.20}
+  end
+
   inner.lbl_power.caption = string.format("Aperture Load: %.2f GW (Buffer %d%%)", load_gw, buf_pct)
 
   if max_temp >= dmg_t then
@@ -850,7 +898,7 @@ local function update_dock_gui(player, dock)
   local is_idle   = (ap.state == "standby")
   local is_active = (ap.state == "priming" or ap.state == "dialing" or ap.state == "opening" or ap.state == "open")
 
-  inner.btn_flow[BTN_DIAL_NAME].enabled = is_idle and (built == 24) and (deployed >= MIN_REQUIRED_GANTRIES) and (not st.circuit_scram)
+  inner.btn_flow[BTN_DIAL_NAME].enabled = is_idle and (built == 24) and (deployed >= MIN_REQUIRED_GANTRIES) and stab_ok and (not st.circuit_scram)
   inner.btn_flow[BTN_STOP_NAME].enabled = is_active
 end
 
@@ -1026,7 +1074,7 @@ local function register_slice(entity)
         if ap.state == "building" and count_built_slices(ap) == 24 then
           ap.state = "standby"
           game.print({"", string.format(
-            "[Subspace Aperture] 24/24 ring segments assembled. Link %d+ Gantry Docks and click any dock to dial.",
+            "[Subspace Aperture] 24/24 ring segments assembled. Link %d+ Gantry Docks with Tensor Stabilization Controllers to dial.",
             MIN_REQUIRED_GANTRIES
           )})
         end
@@ -1113,12 +1161,13 @@ end
 local function check_open_power_health(ap, id, st, tick, is_ignition)
   local working  = st.working or 0
   local power_ok = (st.power_ok ~= false)
-  local healthy  = (working >= MIN_REQUIRED_GANTRIES) and power_ok
+  local stab_ok  = (st.stabilized_ok == true)
+  local healthy  = (working >= MIN_REQUIRED_GANTRIES) and power_ok and stab_ok
 
   if healthy then
     if ap.brownout_warned then
       game.print({"", string.format(
-        "[Subspace Aperture] Power & gantry feed restored (%d/%d+ working, %.1f GW). Throat stabilized.",
+        "[Subspace Aperture] Power, tensor lock & gantry feed restored (%d/%d+ working, %.1f GW). Throat stabilized.",
         working, MIN_REQUIRED_GANTRIES, st.load_gw or 0
       )})
     end
@@ -1133,11 +1182,16 @@ local function check_open_power_health(ap, id, st, tick, is_ignition)
   end
 
   local elapsed = tick - ap.brownout_start_tick
-  local grace   = is_ignition and IGNITION_FAIL_TICKS or BROWNOUT_GRACE_TICKS
+  local grace   = is_ignition and IGNITION_FAIL_TICKS or (st.grace_ticks or BROWNOUT_GRACE_TICKS)
 
   if not ap.brownout_warned and elapsed >= (is_ignition and 15 or BROWNOUT_WARN_TICKS) then
     ap.brownout_warned = true
-    if not power_ok then
+    if not stab_ok then
+      game.print({"", string.format(
+        "[Subspace Aperture] Warning: Tensor Stabilization lock lost (%d/%d controllers)! Throat destabilizing!",
+        st.stabilized or 0, MIN_REQUIRED_GANTRIES
+      )})
+    elseif not power_ok then
       game.print({"", string.format(
         "[Subspace Aperture] Warning: Grid brownout during %.1f GW load (%.0f%% buffer)!",
         st.load_gw or 0, (st.power_ratio or 0) * 100
@@ -1151,10 +1205,15 @@ local function check_open_power_health(ap, id, st, tick, is_ignition)
   end
 
   if elapsed >= grace then
-    local fail_gw = st.load_gw or IGNITION_POWER_GW
-    local err_short = is_ignition
-      and string.format("Ignition failed at %.0f GW (%.0f%% buffer) — add more burst power!", fail_gw, (st.power_ratio or 0) * 100)
-      or  string.format("Collapsed — %d/%d docks working, %.0f%% buffer at %.1f GW.", working, MIN_REQUIRED_GANTRIES, (st.power_ratio or 0) * 100, fail_gw)
+    local fail_gw = st.load_gw or (IGNITION_POWER_GW * (st.power_mult or 1.0))
+    local err_short
+    if not stab_ok then
+      err_short = string.format("Tensor lock lost (%d/%d controllers installed).", st.stabilized or 0, MIN_REQUIRED_GANTRIES)
+    elseif is_ignition then
+      err_short = string.format("Ignition failed at %.0f GW (%.0f%% buffer) — add more burst power!", fail_gw, (st.power_ratio or 0) * 100)
+    else
+      err_short = string.format("Collapsed — %d/%d docks working, %.0f%% buffer at %.1f GW.", working, MIN_REQUIRED_GANTRIES, (st.power_ratio or 0) * 100, fail_gw)
+    end
     ap.last_error = err_short
     gantry.set_aperture_power_load(id, 0)
     close_wormhole(ap, true, "standby", "[Subspace Aperture] " .. err_short .. " Collapsing event horizon...")
@@ -1196,6 +1255,8 @@ function M.on_nth_tick(event)
       local st       = gantry.get_aperture_status(id)
       local deployed = st.deployed or 0
       local working  = st.working or 0
+      local stab_ok  = (st.stabilized_ok == true)
+      local pmult    = st.power_mult or 1.0
       local built    = count_built_slices(ap)
 
       -- Immediate master SCRAM if any linked Gantry Dock is disabled by circuit condition
@@ -1248,14 +1309,18 @@ function M.on_nth_tick(event)
           ap.last_error = string.format("Priming aborted — fewer than %d docks deployed.", MIN_REQUIRED_GANTRIES)
           ap.state = "standby"
           sync_dock_power(ap, id, false, deployed)
+        elseif not stab_ok then
+          ap.last_error = string.format("Priming aborted — need %d+ Tensor Stabilization Controllers (%d/%d).", MIN_REQUIRED_GANTRIES, st.stabilized or 0, MIN_REQUIRED_GANTRIES)
+          ap.state = "standby"
+          sync_dock_power(ap, id, false, deployed)
         else
           sync_dock_power(ap, id, true, deployed)
           if working >= MIN_REQUIRED_GANTRIES then
             start_dialing(ap, tick)
-            gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[1] * 1e9)
+            gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[1] * pmult * 1e9)
             game.print({"", string.format(
-              "[Subspace Aperture] %d/%d+ Gantry Docks online. Initiating chevron lock sequence...",
-              working, MIN_REQUIRED_GANTRIES
+              "[Subspace Aperture] %d/%d+ Gantry Docks online (%.0f%% GW load). Initiating chevron lock sequence...",
+              working, MIN_REQUIRED_GANTRIES, pmult * 100
             )})
           elseif (tick - (ap.prime_start_tick or tick)) >= PRIME_TIMEOUT_TICKS then
             ap.last_error = string.format("Priming failed — only %d/%d docks working (check fluids/cells/power).", working, MIN_REQUIRED_GANTRIES)
@@ -1280,10 +1345,11 @@ function M.on_nth_tick(event)
         else
           sync_dock_power(ap, id, true, deployed)
 
-          local next_c = clamp((ap.locked_chevrons or 0) + 1, 1, 8)
-          gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[next_c] * 1e9)
+          local next_c    = clamp((ap.locked_chevrons or 0) + 1, 1, 8)
+          local target_gw = CHEVRON_POWER_GW[next_c] * pmult
+          gantry.set_aperture_power_load(id, target_gw * 1e9)
 
-          if working < MIN_REQUIRED_GANTRIES or (st.power_ok == false) then
+          if working < MIN_REQUIRED_GANTRIES or (st.power_ok == false) or (not stab_ok) then
             ap.charge_start_tick = (ap.charge_start_tick or tick) + dt
             ap.next_lock_tick    = (ap.next_lock_tick or (tick + CHARGE_DURATION_TICKS)) + dt
 
@@ -1293,10 +1359,15 @@ function M.on_nth_tick(event)
               local stall_elapsed = tick - ap.stall_start_tick
               if not ap.stall_warned and stall_elapsed >= BROWNOUT_WARN_TICKS then
                 ap.stall_warned = true
-                if st.power_ok == false then
+                if not stab_ok then
+                  game.print({"", string.format(
+                    "[Subspace Aperture] Tensor Stabilization lock lost (%d/%d controllers). Chevron %d lock stalled...",
+                    st.stabilized or 0, MIN_REQUIRED_GANTRIES, next_c
+                  )})
+                elseif st.power_ok == false then
                   game.print({"", string.format(
                     "[Subspace Aperture] Grid brownout at %.2f GW (%.0f%% buffer). Chevron %d lock stalled...",
-                    CHEVRON_POWER_GW[next_c], (st.power_ratio or 0) * 100, next_c
+                    target_gw, (st.power_ratio or 0) * 100, next_c
                   )})
                 else
                   game.print({"", string.format(
@@ -1306,9 +1377,14 @@ function M.on_nth_tick(event)
                 end
               end
               if stall_elapsed >= DIAL_STALL_ABORT_TICKS then
-                local err_msg = (st.power_ok == false)
-                  and string.format("Brownout at Chevron %d (%.2f GW, %.0f%% buffer).", next_c, CHEVRON_POWER_GW[next_c], (st.power_ratio or 0) * 100)
-                  or  string.format("Gantry feed starved at Chevron %d (%d/%d working).", next_c, working, MIN_REQUIRED_GANTRIES)
+                local err_msg
+                if not stab_ok then
+                  err_msg = string.format("Tensor lock lost at Chevron %d (%d/%d controllers).", next_c, st.stabilized or 0, MIN_REQUIRED_GANTRIES)
+                elseif st.power_ok == false then
+                  err_msg = string.format("Brownout at Chevron %d (%.2f GW, %.0f%% buffer).", next_c, target_gw, (st.power_ratio or 0) * 100)
+                else
+                  err_msg = string.format("Gantry feed starved at Chevron %d (%d/%d working).", next_c, working, MIN_REQUIRED_GANTRIES)
+                end
                 ap.last_error = err_msg
                 gantry.set_aperture_power_load(id, 0)
                 close_wormhole(ap, false, "standby", nil, true)
@@ -1336,11 +1412,11 @@ function M.on_nth_tick(event)
 
               if ap.locked_chevrons >= 8 then
                 begin_opening(ap, tick)
-                gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[8] * 1e9)
+                gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[8] * pmult * 1e9)
               else
                 ap.charge_start_tick = tick + LOCK_PAUSE_TICKS
                 ap.next_lock_tick = ap.charge_start_tick + CHARGE_DURATION_TICKS
-                gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[ap.locked_chevrons + 1] * 1e9)
+                gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[ap.locked_chevrons + 1] * pmult * 1e9)
               end
             end
             update_ring_glows(ap, tick)
@@ -1355,10 +1431,10 @@ function M.on_nth_tick(event)
           sync_dock_power(ap, id, false, deployed)
         else
           sync_dock_power(ap, id, true, deployed)
-          local target_gw = ap.tear_played and IGNITION_POWER_GW or CHEVRON_POWER_GW[8]
+          local target_gw = (ap.tear_played and IGNITION_POWER_GW or CHEVRON_POWER_GW[8]) * pmult
           gantry.set_aperture_power_load(id, target_gw * 1e9)
           if check_open_power_health(ap, id, st, tick, true) then
-            update_opening(ap, id, tick)
+            update_opening(ap, id, tick, pmult)
             update_ring_glows(ap, tick)
           end
         end
@@ -1371,7 +1447,7 @@ function M.on_nth_tick(event)
           sync_dock_power(ap, id, false, deployed)
         else
           sync_dock_power(ap, id, true, deployed)
-          gantry.set_aperture_power_load(id, OPEN_POWER_GW * 1e9)
+          gantry.set_aperture_power_load(id, OPEN_POWER_GW * pmult * 1e9)
           if check_open_power_health(ap, id, st, tick, false) then
             if ap.gateway_sprite and ap.gateway_sprite.valid then
               ap.gateway_sprite.visible = true
@@ -1488,9 +1564,10 @@ remote.add_interface("subspace_aperture", {
         local ap = storage.apertures[a.unit_number]
         local state = ap and ap.state or "unregistered"
         game.print(string.format(
-          "Aperture #%d [%s]: linked=%d deployed=%d working=%d (min %d) | load=%.2f GW (%.0f%%) | temp=%.0f°C avg / %.0f°C peak (overheat=%d) | scram=%s",
+          "Aperture #%d [%s]: linked=%d deployed=%d working=%d (min %d) | stab=%d/%d (%.0f%% GW) | load=%.2f GW (%.0f%%) | temp=%.0f°C avg / %.0f°C peak (overheat=%d) | scram=%s",
           a.unit_number, state, st.linked or 0, st.deployed or 0, st.working or 0,
-          MIN_REQUIRED_GANTRIES, st.load_gw or 0, (st.power_ratio or 1) * 100,
+          MIN_REQUIRED_GANTRIES, st.stabilized or 0, MIN_REQUIRED_GANTRIES, (st.power_mult or 1) * 100,
+          st.load_gw or 0, (st.power_ratio or 1) * 100,
           st.avg_temp or 15, st.max_temp or 15, st.overheating_docks or 0,
           st.circuit_scram and "YES" or "no"
         ))

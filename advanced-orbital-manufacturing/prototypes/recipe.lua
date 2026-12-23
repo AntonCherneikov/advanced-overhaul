@@ -14,9 +14,17 @@ data:extend({
     type = "recipe-category",
     name = "particle-acceleration"
   },
+  {
+    type = "recipe-category",
+    name = "compute"
+  },
+  {
+    type = "recipe-category",
+    name = "radiative-heat-rejection"
+  },
 
   -- =========================================================================
-  -- 2. ORBITAL MANUFACTURER
+  -- 2. ORBITAL BUILDINGS
   -- =========================================================================
   {
     type = "recipe",
@@ -34,102 +42,10 @@ data:extend({
     results = {
       {type = "item", name = "orbital-manufacturer", amount = 1}
     },
-    main_product = "orbital-manufacturer"
-  },
-
-  -- =========================================================================
-  -- 3. PARTICLE ACCELERATOR & ORBITAL MODULES
-  -- =========================================================================
-  -- D-Shaped Toroidal Field Coil (need 18)
-  {
-    type = "recipe",
-    name = "toroidal-coil-section",
-    categories = {"crafting"},
-    enabled = false,
-    energy_required = 45,
-    surface_conditions = low_gravity_condition,
-    ingredients = {
-      {type = "item", name = "invar-accelerator-rail", amount = 10},
-      {type = "item", name = "magnetic-field-coil",    amount = 110},
-      {type = "item", name = "braided-carbon-tube",    amount = 30},
-      {type = "item", name = "beryllium-carbide",      amount = 80}
-    },
-    results = {
-      {type = "item", name = "toroidal-coil-section", amount = 1}
-    },
-    main_product = "toroidal-coil-section",
-    order = "d[coronal]-b[particle-accelerator]-a[toroidal-coil]",
+    main_product = "orbital-manufacturer",
     allow_productivity = false,
     auto_recycle = false
   },
-
-  -- Superconducting RF Cryomodule (need 8)
-  {
-    type = "recipe",
-    name = "rf-accelerator-cryomodule",
-    categories = {"crafting-with-fluid"},
-    enabled = false,
-    energy_required = 60,
-    surface_conditions = low_gravity_condition,
-    ingredients = {
-      {type = "item", name = "silicon-carbide",     amount = 125},
-      {type = "item", name = "superconductor",      amount = 50},
-      {type = "item", name = "braided-carbon-tube", amount = 15}
-    },
-    results = {
-      {type = "item", name = "rf-accelerator-cryomodule", amount = 1}
-    },
-    main_product = "rf-accelerator-cryomodule",
-    order = "d[coronal]-b[particle-accelerator]-b[rf-cryomodule]",
-    allow_productivity = false,
-    auto_recycle = false
-  },
-
-  -- Relativistic Beam-Target & Detector Core (need 2)
-  {
-    type = "recipe",
-    name = "collider-detector-core",
-    categories = {"crafting"},
-    enabled = false,
-    energy_required = 90,
-    surface_conditions = low_gravity_condition,
-    ingredients = {
-      {type = "item", name = "quantum-processor", amount = 125},
-      {type = "item", name = "fiber-optic-cable", amount = 550},
-      {type = "item", name = "spallation-target", amount = 10}
-    },
-    results = {
-      {type = "item", name = "collider-detector-core", amount = 1}
-    },
-    main_product = "collider-detector-core",
-    order = "d[coronal]-b[particle-accelerator]-c[detector-core]",
-    allow_productivity = false,
-    auto_recycle = false
-  },
-
-  -- Radiation Baffle Segment (need 12)
-  {
-    type = "recipe",
-    name = "collider-shielding-segment",
-    categories = {"crafting"},
-    enabled = false,
-    energy_required = 40,
-    surface_conditions = low_gravity_condition,
-    ingredients = {
-      {type = "item", name = "regolith-refined-concrete", amount = 400},
-      {type = "item", name = "uranium-238",               amount = 50},
-      {type = "item", name = "tungsten-carbide",          amount = 20}
-    },
-    results = {
-      {type = "item", name = "collider-shielding-segment", amount = 1}
-    },
-    main_product = "collider-shielding-segment",
-    order = "d[coronal]-b[particle-accelerator]-d[shielding]",
-    allow_productivity = false,
-    auto_recycle = false
-  },
-
-  -- Final Assembly: Particle Accelerator
   {
     type = "recipe",
     name = "particle-accelerator",
@@ -147,14 +63,9 @@ data:extend({
       {type = "item", name = "particle-accelerator", amount = 1}
     },
     main_product = "particle-accelerator",
-    order = "d[coronal]-b[particle-accelerator]-z[final]",
     allow_productivity = false,
     auto_recycle = false
   },
-
-  -- =========================================================================
-  -- 4. FIELD PROJECTORS
-  -- =========================================================================
   {
     type = "recipe",
     name = "field-projector",
@@ -173,7 +84,6 @@ data:extend({
       {type = "item", name = "field-projector", amount = 1}
     },
     main_product = "field-projector",
-    order = "j[field-projector]",
     allow_productivity = true,
     auto_recycle = false
   },
@@ -200,13 +110,251 @@ data:extend({
       {type = "item", name = "planetary-field-projector", amount = 1}
     },
     main_product = "planetary-field-projector",
-    order = "k[planetary-field-projector]",
     allow_productivity = true,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "radiative-thermal-manifold",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 30,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "unbihexium-clad-plate", amount = 30},
+      {type = "item", name = "toroidal-coil-section", amount = 1},
+      {type = "item", name = "braided-carbon-tube",   amount = 40},
+      {type = "item", name = "tungsten-carbide",      amount = 50},
+      {type = "item", name = "quantum-processor",     amount = 25}
+    },
+    results = {
+      {type = "item", name = "radiative-thermal-manifold", amount = 1}
+    },
+    main_product = "radiative-thermal-manifold",
+    allow_productivity = false,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "compute-array",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 25,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "quantum-processor",          amount = 50},
+      {type = "item", name = "solid-state-storage-matrix", amount = 16},
+      {type = "item", name = "fulgoran-ai-core",           amount = 4},
+      {type = "item", name = "fiber-optic-cable",          amount = 80},
+      {type = "item", name = "invar-accelerator-rail",     amount = 10},
+      {type = "item", name = "unbihexium-clad-plate",      amount = 12}
+    },
+    results = {
+      {type = "item", name = "compute-array", amount = 1}
+    },
+    main_product = "compute-array",
+    allow_productivity = false,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "orbital-research-laboratory",
+    categories = {"cybernetics"},
+    enabled = false,
+    energy_required = 30,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "quantum-processor",          amount = 128},
+      {type = "item", name = "solid-state-storage-matrix", amount = 64},
+      {type = "item", name = "fulgoran-ai-core",           amount = 256},
+      {type = "item", name = "unbihexium-clad-plate",      amount = 32},
+      {type = "item", name = "fiber-optic-cable",          amount = 512}
+    },
+    results = {
+      {type = "item", name = "orbital-research-laboratory", amount = 1}
+    },
+    main_product = "orbital-research-laboratory",
+    allow_productivity = false,
     auto_recycle = false
   },
 
   -- =========================================================================
-  -- 5. PULSE-DISCHARGE ACCUMULATOR
+  -- 3. ORBITAL MEGASTRUCTURE MODULES
+  -- =========================================================================
+  {
+    type = "recipe",
+    name = "toroidal-coil-section",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 45,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "invar-accelerator-rail", amount = 10},
+      {type = "item", name = "magnetic-field-coil",    amount = 110},
+      {type = "item", name = "braided-carbon-tube",    amount = 30},
+      {type = "item", name = "beryllium-carbide",      amount = 80}
+    },
+    results = {
+      {type = "item", name = "toroidal-coil-section", amount = 1}
+    },
+    main_product = "toroidal-coil-section",
+    allow_productivity = false,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "rf-accelerator-cryomodule",
+    categories = {"crafting-with-fluid"},
+    enabled = false,
+    energy_required = 60,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "silicon-carbide",     amount = 125},
+      {type = "item", name = "superconductor",      amount = 50},
+      {type = "item", name = "braided-carbon-tube", amount = 15}
+    },
+    results = {
+      {type = "item", name = "rf-accelerator-cryomodule", amount = 1}
+    },
+    main_product = "rf-accelerator-cryomodule",
+    allow_productivity = false,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "collider-detector-core",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 90,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "quantum-processor", amount = 125},
+      {type = "item", name = "fiber-optic-cable", amount = 550},
+      {type = "item", name = "spallation-target", amount = 10}
+    },
+    results = {
+      {type = "item", name = "collider-detector-core", amount = 1}
+    },
+    main_product = "collider-detector-core",
+    allow_productivity = false,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "collider-shielding-segment",
+    categories = {"crafting"},
+    enabled = false,
+    energy_required = 40,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "regolith-refined-concrete", amount = 400},
+      {type = "item", name = "uranium-238",               amount = 50},
+      {type = "item", name = "tungsten-carbide",          amount = 20}
+    },
+    results = {
+      {type = "item", name = "collider-shielding-segment", amount = 1}
+    },
+    main_product = "collider-shielding-segment",
+    allow_productivity = false,
+    auto_recycle = false
+  },
+
+  -- =========================================================================
+  -- 4. SOLID-STATE DIAMOND STORAGE CHAIN
+  -- =========================================================================
+  {
+    type = "recipe",
+    name = "diamond-substrate-storage",
+    categories = {"electromagnetics"},
+    enabled = false,
+    energy_required = 12,
+    ingredients = {
+      {type = "item",  name = "diamond-grit",      amount = 8},
+      {type = "fluid", name = "deposition-plasma", amount = 20},
+      {type = "fluid", name = "ion-beam",          amount = 15}
+    },
+    results = {
+      {type = "item", name = "diamond-substrate-storage", amount = 1}
+    },
+    main_product = "diamond-substrate-storage",
+    allow_productivity = true,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "solid-state-storage-matrix",
+    categories = {"cybernetics"},
+    enabled = false,
+    energy_required = 20,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item", name = "diamond-substrate-storage", amount = 8},
+      {type = "item", name = "promethium-plate",          amount = 8},
+      {type = "item", name = "fiber-optic-cable",         amount = 4},
+      {type = "item", name = "silicon-carbide",           amount = 1},
+      {type = "item", name = "superconductor",            amount = 2}
+    },
+    results = {
+      {type = "item", name = "solid-state-storage-matrix", amount = 4}
+    },
+    main_product = "solid-state-storage-matrix",
+    allow_productivity = true,
+    auto_recycle = false
+  },
+  {
+    type = "recipe",
+    name = "storage-matrix-reformatting",
+    icons = {
+      {
+        icon = "__advanced-orbital-manufacturing__/graphics/icons/solid-state-storage-matrix.png",
+        icon_size = 256
+      },
+      {
+        icon = "__advanced-orbital-manufacturing__/graphics/icons/depleted-storage-matrix.png",
+        icon_size = 256,
+        scale = 0.065,
+        shift = {-8, -8}
+      }
+    },
+    subgroup = "orbital-manufacturing-compute",
+    order = "b[solid-state-storage-matrix]-za[reformatting]",
+    categories = {"electromagnetics"},
+    enabled = false,
+    energy_required = 8,
+    surface_conditions = low_gravity_condition,
+    ingredients = {
+      {type = "item",  name = "depleted-storage-matrix",   amount = 1},
+      {type = "item",  name = "diamond-substrate-storage", amount = 2},
+      {type = "fluid", name = "ion-beam",                  amount = 15}
+    },
+    results = {
+      {type = "item", name = "solid-state-storage-matrix", amount = 1}
+    },
+    allow_productivity = false,
+    auto_recycle = false
+  },
+
+  -- =========================================================================
+  -- 5. COMPUTE RECIPES
+  -- =========================================================================
+  {
+    type = "recipe",
+    name = "heuristic-dataset",
+    categories = {"compute"},
+    enabled = false,
+    energy_required = 10,
+    ingredients = {
+      {type = "fluid", name = "water", amount = 120}
+    },
+    results = {
+      {type = "item", name = "heuristic-dataset", amount = 1}
+    },
+    main_product = "heuristic-dataset",
+    allow_productivity = true,
+    auto_recycle = false
+  },
+  -- =========================================================================
+  -- 6. PULSE-DISCHARGE ACCUMULATOR
   -- =========================================================================
   {
     type = "recipe",
@@ -226,21 +374,19 @@ data:extend({
       {type = "item", name = "pulse-discharge-accumulator", amount = 1}
     },
     main_product = "pulse-discharge-accumulator",
-    order = "e[accumulator]-c[pulse-discharge-accumulator]",
     allow_productivity = true,
     auto_recycle = false
   },
-  -- Custom recipe category & hidden thermal-deletion cycle for the Radiative Thermal Manifold
-  {
-    type = "recipe-category",
-    name = "radiative-heat-rejection"
-  },
+
+  -- =========================================================================
+  -- 7. HIDDEN FIXED RECIPES
+  -- =========================================================================
   {
     type = "recipe",
     name = "radiative-heat-rejection",
     icon = "__advanced-orbital-manufacturing__/graphics/icons/radiative-thermal-manifold.png",
     icon_size = 256,
-    subgroup = "space-platform",
+    subgroup = "orbital-manufacturing-buildings",
     categories = {"radiative-heat-rejection"},
     enabled = true,
     hidden = true,
@@ -250,36 +396,6 @@ data:extend({
     results = {},
     allow_productivity = false,
     allow_decomposition = false,
-    auto_recycle = false
-  },
-
-  -- Craftable building recipe (low-gravity orbital fabrication)
-  {
-    type = "recipe",
-    name = "radiative-thermal-manifold",
-    categories = {"crafting"},
-    enabled = false,
-    energy_required = 30,
-    surface_conditions = {
-      {
-        property = "gravity",
-        min = 0,
-        max = 3
-      }
-    },
-    ingredients = {
-      {type = "item", name = "unbihexium-clad-plate", amount = 30},
-      {type = "item", name = "toroidal-coil-section", amount = 1},
-      {type = "item", name = "braided-carbon-tube",   amount = 40},
-      {type = "item", name = "tungsten-carbide",      amount = 50},
-      {type = "item", name = "quantum-processor",     amount = 25}
-    },
-    results = {
-      {type = "item", name = "radiative-thermal-manifold", amount = 1}
-    },
-    main_product = "radiative-thermal-manifold",
-    order = "z[subspace-aperture]-h[radiative-thermal-manifold]",
-    allow_productivity = false,
     auto_recycle = false
   }
 })

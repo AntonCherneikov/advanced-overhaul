@@ -1,4 +1,12 @@
-local aperture = require("scripts.subspace-aperture")
+local thermal           = require("scripts.thermal-shunt")
+require("scripts.compute-array")
+local orbital_lab       = require("scripts.orbital-research-laboratory")
+local ai_agents         = require("scripts.ai-agents")
+local ai_faction        = require("scripts.ai-faction")
+local aperture          = require("scripts.subspace-aperture")
+local aperture_manifest = require("prototypes.subspace-aperture-manifest")
+local deflector         = require("scripts.deflector-controller")
+local reactor_ctrl      = require("scripts.reactor-controller")
 
 local ORBITAL_NAME   = "field-projector"
 local PLANETARY_NAME = "planetary-field-projector"
@@ -132,6 +140,21 @@ local function init_storage()
   storage.dirty_planetary_shields = storage.dirty_planetary_shields or {}
 end
 
+local on_tick_handler
+
+local function has_any_projectors()
+  return (storage.projectors and next(storage.projectors) ~= nil)
+      or (storage.planetary_projectors and next(storage.planetary_projectors) ~= nil)
+end
+
+local function update_tick_registration()
+  if has_any_projectors() then
+    script.on_event(defines.events.on_tick, on_tick_handler)
+  else
+    script.on_event(defines.events.on_tick, nil)
+  end
+end
+
 -- ============================================================================
 -- ORBITAL FIELD PROJECTOR (360° ASTEROID DEFLECTOR)
 -- ============================================================================
@@ -220,8 +243,9 @@ local function spawn_orbital_arc(entity, surface, nx, ny, tint)
 end
 
 local function collapse_orbital(entry, tick)
+  local mods = deflector.get_modifiers(entry)
   entry.active = false
-  entry.reboot_tick = tick + ORBITAL_CONFIG.reboot_cooldown
+  entry.reboot_tick = tick + math.floor(ORBITAL_CONFIG.reboot_cooldown * mods.reboot_mult)
   entry.orange_warned = true
 
   if entry.dome and entry.dome.valid then
@@ -278,20 +302,25 @@ local function register_orbital(entity)
   storage.projectors[id] = entry
   storage.buckets[id % ORBITAL_CONFIG.update_interval][id] = entry
   ensure_orbital_visuals(entry, ratio)
+  deflector.sync_entry(entry)
+  update_tick_registration()
 end
 
-local function unregister_orbital(entity)
+local function unregister_orbital(entity, event)
   if not (entity and entity.valid and entity.name == ORBITAL_NAME) then return end
   if not storage.projectors then return end
 
   local id = entity.unit_number
   local entry = storage.projectors[id]
   if entry then
+    deflector.return_on_removed(entry, event)
     destroy_orbital_visuals(entry)
     storage.projectors[id] = nil
     if storage.buckets then
-      storage.buckets[id % ORBITAL_CONFIG.update_interval][id] = nil
+      local bucket = storage.buckets[id % ORBITAL_CONFIG.update_interval]
+      if bucket then bucket[id] = nil end
     end
+    update_tick_registration()
   end
 end
 
@@ -348,6 +377,8 @@ local function process_orbital(entry, tick)
 
   entry.next_scan_tick = 0
 
+  local mods = deflector.get_modifiers(entry)
+  local ablation_dmg = ORBITAL_CONFIG.ablation_damage * mods.output_mult
   local impact_tint = get_shield_tint(ratio, ORBITAL_CONFIG.impact_brightness)
   local arc_tint = get_shield_tint(ratio, ORBITAL_CONFIG.arc_brightness)
 
@@ -362,7 +393,7 @@ local function process_orbital(entry, tick)
       local nx = dx / dist
       local ny = dy / dist
       local mult = get_asteroid_multiplier(asteroid.name)
-      local cost = ORBITAL_CONFIG.base_impact_energy * mult
+      local cost = ORBITAL_CONFIG.base_impact_energy * mult * mods.drain_mult
 
       entity.energy = math.max(0, entity.energy - cost)
 
@@ -388,8 +419,8 @@ local function process_orbital(entry, tick)
         center.y + ny * target_dist
       })
 
-      if asteroid.valid and ORBITAL_CONFIG.ablation_damage > 0 then
-        local remaining = asteroid.health - ORBITAL_CONFIG.ablation_damage
+      if asteroid.valid and ablation_dmg > 0 then
+        local remaining = asteroid.health - ablation_dmg
         if remaining <= 0 then
           asteroid.die(entry.force)
         else
@@ -570,10 +601,11 @@ local function collapse_planetary_wall(entry, tick)
   local entity = entry.entity
   local arc_scale = entry.arc_scale
   local orient = entry.orient
+  local mods = deflector.get_modifiers(entry)
 
   clear_planetary_wall(entry)
   entry.active = false
-  entry.reboot_tick = tick + PLANETARY_CONFIG.reboot_cooldown
+  entry.reboot_tick = tick + math.floor(PLANETARY_CONFIG.reboot_cooldown * mods.reboot_mult)
   entry.orange_warned = true
   storage.dirty_planetary_shields[entry.id] = true
 
@@ -632,30 +664,41 @@ local function register_planetary(entity)
     set_planetary_custom_status(entry, entity.energy, buffer, 0)
     storage.dirty_planetary_shields[id] = true
   end
+
+  deflector.sync_entry(entry)
+  update_tick_registration()
 end
 
-local function unregister_planetary(entity)
+local function unregister_planetary(entity, event)
   if not (entity and entity.valid and entity.name == PLANETARY_NAME) then return end
   if not storage.planetary_projectors then return end
 
   local id = entity.unit_number
   local entry = storage.planetary_projectors[id]
   if entry then
+    deflector.return_on_removed(entry, event)
     clear_planetary_wall(entry)
     storage.planetary_projectors[id] = nil
     if storage.dirty_planetary_shields then
       storage.dirty_planetary_shields[id] = nil
     end
+    update_tick_registration()
   end
 end
 
 local function process_dirty_planetary_shields(tick)
+  local pruned = false
+
   for id, _ in pairs(storage.dirty_planetary_shields) do
     local entry = storage.planetary_projectors[id]
     if not (entry and entry.entity and entry.entity.valid) then
-      if entry then clear_planetary_wall(entry) end
+      if entry then
+        deflector.return_on_removed(entry, nil)
+        clear_planetary_wall(entry)
+      end
       storage.dirty_planetary_shields[id] = nil
       storage.planetary_projectors[id] = nil
+      pruned = true
     else
       local entity = entry.entity
       local energy = entity.energy
@@ -670,13 +713,17 @@ local function process_dirty_planetary_shields(tick)
       elseif energy < PLANETARY_CONFIG.min_active_energy then
         collapse_planetary_wall(entry, tick)
       else
+        local mods = deflector.get_modifiers(entry)
+        local max_heal = math.floor(PLANETARY_CONFIG.max_heal_per_cycle * mods.output_mult)
+        local cost_per_hp = PLANETARY_CONFIG.energy_per_hp * mods.drain_mult
+
         local still_damaged = false
         for _, seg in pairs(entry.segments) do
           if seg and seg.valid then
             local missing = seg.max_health - seg.health
             if missing > 0 then
-              local heal = math.min(missing, PLANETARY_CONFIG.max_heal_per_cycle)
-              local cost = heal * PLANETARY_CONFIG.energy_per_hp
+              local heal = math.min(missing, max_heal)
+              local cost = heal * cost_per_hp
               if entity.energy >= cost + PLANETARY_CONFIG.min_active_energy then
                 entity.energy = entity.energy - cost
                 seg.health = seg.health + heal
@@ -704,15 +751,21 @@ local function process_dirty_planetary_shields(tick)
       end
     end
   end
+
+  return pruned
 end
 
 -- ============================================================================
--- UNIFIED SCAN & EVENT HANDLERS
+-- UNIFIED SCAN & EVENT FILTERS
 -- ============================================================================
 
 local function scan_all_projectors()
   init_storage()
-  aperture.on_init()
+
+  storage.buckets = {}
+  for i = 0, ORBITAL_CONFIG.update_interval - 1 do
+    storage.buckets[i] = {}
+  end
 
   for id, entry in pairs(storage.projectors) do
     if entry.entity and entry.entity.valid then
@@ -727,7 +780,9 @@ local function scan_all_projectors()
       entry.last_arc_tick = entry.last_arc_tick or 0
       entry.last_tint_step = -1
       storage.buckets[id % ORBITAL_CONFIG.update_interval][id] = entry
+      deflector.sync_entry(entry)
     else
+      deflector.return_on_removed(entry, nil)
       destroy_orbital_visuals(entry)
       storage.projectors[id] = nil
     end
@@ -749,7 +804,9 @@ local function scan_all_projectors()
         set_planetary_custom_status(entry, entity.energy, entry.buffer, 0)
         storage.dirty_planetary_shields[id] = true
       end
+      deflector.sync_entry(entry)
     else
+      deflector.return_on_removed(entry, nil)
       clear_planetary_wall(entry)
       storage.planetary_projectors[id] = nil
       storage.dirty_planetary_shields[id] = nil
@@ -767,24 +824,158 @@ local function scan_all_projectors()
     end
   end
 
-  aperture.on_configuration_changed()
+  update_tick_registration()
 end
 
-script.on_init(scan_all_projectors)
-script.on_configuration_changed(scan_all_projectors)
+-- Build exact C++-side EventFilters covering every entity tracked by our modules
+local function build_entity_filter(name_set, type_list)
+  local filter = {}
+  local entity_protos = prototypes and prototypes.entity
+  for name in pairs(name_set) do
+    if not entity_protos or entity_protos[name] then
+      filter[#filter + 1] = { filter = "name", name = name }
+    end
+  end
+  if type_list then
+    for _, t in ipairs(type_list) do
+      filter[#filter + 1] = { filter = "type", type = t }
+    end
+  end
+  return (#filter > 0) and filter or nil
+end
+
+local build_names = {
+  [ORBITAL_NAME] = true,
+  [PLANETARY_NAME] = true,
+  ["compute-array"] = true,
+  ["orbital-research-laboratory"] = true,
+  ["aom-ai-orbital-lab"] = true,
+  ["chemical-plant"] = true,
+  ["subspace-aperture-anchor"] = true,
+  ["subspace-aperture-gantry-dock"] = true
+}
+
+-- Explicitly include hidden AI Agent Orbital Lab clones
+for t = 1, 4 do
+  build_names["orbital-research-laboratory-aom-" .. t] = true
+end
+
+if aperture_manifest and aperture_manifest.slices then
+  for _, s in ipairs(aperture_manifest.slices) do
+    build_names["subspace-aperture-slice-" .. s.id] = true
+  end
+end
+
+-- Auto-include every entity registered with scripts/thermal-shunt.lua (present and future)
+if prototypes and prototypes.entity then
+  for name in pairs(prototypes.entity) do
+    if thermal.is_managed(name) then
+      build_names[name] = true
+    end
+  end
+end
+
+local remove_names = {}
+for name in pairs(build_names) do
+  remove_names[name] = true
+end
+
+-- Swappable reactor-controller.lua families (add any new family base name here if expanded later)
+local REACTOR_CTRL_FAMILIES = {
+  "fusion-reactor",
+  "advanced-breeder-reactor",
+  "particle-accelerator",
+  "radiative-thermal-manifold",
+  "quantum-stabilizer"
+}
+for _, base in ipairs(REACTOR_CTRL_FAMILIES) do
+  remove_names[base] = true
+  for t = 1, 3 do
+    remove_names[base .. "-aom-" .. t] = true
+  end
+end
+
+local death_names = {}
+for name in pairs(remove_names) do
+  death_names[name] = true
+end
+death_names[SEGMENT_NAME] = true
+
+-- Entity types watched by scripts/ai-faction.lua (nearby support/threat builds + siphon/hub removals)
+local AI_FACTION_WATCH_TYPES = {
+  "mining-drill",
+  "transport-belt",
+  "underground-belt",
+  "splitter",
+  "inserter",
+  "pipe",
+  "pipe-to-ground",
+  "heat-pipe",
+  "electric-pole",
+  "logistic-container",
+  "container",
+  "roboport",
+  "ammo-turret",
+  "electric-turret",
+  "fluid-turret",
+  "artillery-turret",
+  "wall",
+  "gate"
+}
+
+local BUILD_FILTER  = build_entity_filter(build_names, AI_FACTION_WATCH_TYPES)
+local REMOVE_FILTER = build_entity_filter(remove_names, AI_FACTION_WATCH_TYPES)
+local DEATH_FILTER  = build_entity_filter(death_names, AI_FACTION_WATCH_TYPES)
+
+-- ============================================================================
+-- LIFECYCLE & EVENT HANDLERS
+-- ============================================================================
+
+script.on_init(function()
+  scan_all_projectors()
+  aperture.on_init()
+  thermal.on_init()
+  orbital_lab.on_init()
+  ai_agents.on_init()
+  ai_faction.on_init()
+  reactor_ctrl.on_init()
+end)
+
+script.on_load(function()
+  update_tick_registration()
+end)
+
+script.on_configuration_changed(function()
+  scan_all_projectors()
+  aperture.on_configuration_changed()
+  thermal.on_configuration_changed()
+  orbital_lab.on_configuration_changed()
+  ai_agents.on_configuration_changed()
+  ai_faction.on_configuration_changed()
+  reactor_ctrl.on_configuration_changed()
+end)
+
+-- Forward custom Alignment Drift stage transitions to the rogue AI faction
+script.on_event(ai_agents.get_drift_event_id(), function(event)
+  ai_faction.on_drift_stage_changed(event)
+end)
 
 -- Main tick loop: bucketed orbital updates + dirty-only planetary healing
-script.on_event(defines.events.on_tick, function(event)
+-- Dynamically registered only while at least one orbital or planetary projector exists
+on_tick_handler = function(event)
   local tick = event.tick
+  local pruned = false
 
   if storage.buckets then
     local bucket = storage.buckets[tick % ORBITAL_CONFIG.update_interval]
     if bucket then
       for id, entry in pairs(bucket) do
         if not (entry.entity and entry.entity.valid) then
+          deflector.return_on_removed(entry, nil)
           destroy_orbital_visuals(entry)
           bucket[id] = nil
           if storage.projectors then storage.projectors[id] = nil end
+          pruned = true
         else
           process_orbital(entry, tick)
         end
@@ -794,22 +985,31 @@ script.on_event(defines.events.on_tick, function(event)
 
   if tick % PLANETARY_CONFIG.heal_interval == 0 then
     if storage.dirty_planetary_shields and next(storage.dirty_planetary_shields) ~= nil then
-      process_dirty_planetary_shields(tick)
+      if process_dirty_planetary_shields(tick) then
+        pruned = true
+      end
     end
   end
 
-  -- Low-cost once-per-second brownout & recharge tint sync for planetary walls
+  -- Low-cost once-per-second brownout, idle surcharge & recharge tint sync for planetary walls
   if tick % PLANETARY_CONFIG.power_check_interval == 0 and storage.planetary_projectors then
     for id, entry in pairs(storage.planetary_projectors) do
       local entity = entry.entity
       if not (entity and entity.valid) then
+        deflector.return_on_removed(entry, nil)
         clear_planetary_wall(entry)
         storage.planetary_projectors[id] = nil
         if storage.dirty_planetary_shields then storage.dirty_planetary_shields[id] = nil end
+        pruned = true
       elseif entry.active then
         if entity.energy < PLANETARY_CONFIG.min_active_energy then
           collapse_planetary_wall(entry, tick)
         else
+          local mods = deflector.get_modifiers(entry)
+          if mods.idle_mult > 1.0 and entity.energy > PLANETARY_CONFIG.min_active_energy then
+            local extra_idle_j = 500e3 * (mods.idle_mult - 1.0) -- +30% of 500 kW drain = 150 kJ/s
+            entity.energy = math.max(PLANETARY_CONFIG.min_active_energy, entity.energy - extra_idle_j)
+          end
           local buffer = entry.buffer or entity.electric_buffer_size
           local ratio = (buffer > 0) and (entity.energy / buffer) or 0
           update_planetary_status(entry, ratio, tick)
@@ -817,10 +1017,20 @@ script.on_event(defines.events.on_tick, function(event)
       end
     end
   end
-end)
+
+  if pruned then
+    update_tick_registration()
+  end
+end
 
 script.on_nth_tick(3, function(event)
+  thermal.on_tick(event)
+  ai_agents.on_tick(event)
+  ai_faction.on_tick(event)
   aperture.on_nth_tick(event)
+  if event.tick % 12 == 0 then
+    deflector.refresh_open_guis()
+  end
 end)
 
 -- Event-driven wakeup + reactive arc flare & hit flash when a planetary shield segment takes damage
@@ -864,7 +1074,7 @@ script.on_event(defines.events.on_entity_damaged, function(event)
   end
 end, {{filter = "name", name = SEGMENT_NAME}})
 
--- Re-project planetary wall or relocate gantry heat port when rotated with R
+-- Re-project planetary wall or relocate managed thermal shunt / gantry ports when rotated/flipped
 script.on_event(defines.events.on_player_rotated_entity, function(event)
   local entity = event.entity
   if not (entity and entity.valid) then return end
@@ -873,16 +1083,17 @@ script.on_event(defines.events.on_player_rotated_entity, function(event)
     if entry and entry.active then
       spawn_planetary_wall(entry)
     end
-  else
-    aperture.on_rotated(entity)
   end
+  aperture.on_rotated(entity)
+  thermal.on_rotated(entity)
 end)
 
 script.on_event(defines.events.on_player_flipped_entity, function(event)
   aperture.on_flipped(event.entity)
+  thermal.on_flipped(event.entity)
 end)
 
--- Unified placement hooks
+-- Unified placement hooks (filtered to tracked entities + AI faction watch types)
 local build_events = {
   defines.events.on_built_entity,
   defines.events.on_robot_built_entity,
@@ -893,21 +1104,26 @@ if defines.events.on_space_platform_built_entity then
   table.insert(build_events, defines.events.on_space_platform_built_entity)
 end
 
-for _, ev in pairs(build_events) do
-  script.on_event(ev, function(event)
-    local entity = event.entity or event.created_entity
-    if not (entity and entity.valid) then return end
-    if entity.name == ORBITAL_NAME then
-      register_orbital(entity)
-    elseif entity.name == PLANETARY_NAME then
-      register_planetary(entity)
-    else
-      aperture.on_built(entity)
-    end
-  end)
+local function on_entity_built(event)
+  local entity = event.entity or event.created_entity
+  if not (entity and entity.valid) then return end
+  if entity.name == ORBITAL_NAME then
+    register_orbital(entity)
+  elseif entity.name == PLANETARY_NAME then
+    register_planetary(entity)
+  else
+    aperture.on_built(entity)
+  end
+  thermal.on_built(entity)
+  ai_agents.on_built(entity)
+  ai_faction.on_built(entity)
 end
 
--- Unified removal hooks
+for _, ev in pairs(build_events) do
+  script.on_event(ev, on_entity_built, BUILD_FILTER)
+end
+
+-- Unified removal hooks (filtered to tracked entities + reactor-controller, orbital lab & AI faction)
 local remove_events = {
   defines.events.on_player_mined_entity,
   defines.events.on_robot_mined_entity,
@@ -917,21 +1133,28 @@ if defines.events.on_space_platform_mined_entity then
   table.insert(remove_events, defines.events.on_space_platform_mined_entity)
 end
 
-for _, ev in pairs(remove_events) do
-  script.on_event(ev, function(event)
-    local entity = event.entity
-    if not (entity and entity.valid) then return end
-    if entity.name == ORBITAL_NAME then
-      unregister_orbital(entity)
-    elseif entity.name == PLANETARY_NAME then
-      unregister_planetary(entity)
-    else
-      aperture.on_removed(entity)
-    end
-  end)
+local function on_entity_removed(event)
+  local entity = event.entity
+  if not (entity and entity.valid) then return end
+  if entity.name == ORBITAL_NAME then
+    unregister_orbital(entity, event)
+  elseif entity.name == PLANETARY_NAME then
+    unregister_planetary(entity, event)
+  else
+    aperture.on_removed(entity)
+    reactor_ctrl.on_removed(entity, event)
+    orbital_lab.on_removed(entity, event)
+  end
+  thermal.on_removed(entity)
+  ai_agents.on_removed(entity)
+  ai_faction.on_removed(entity)
 end
 
--- Unified death hook
+for _, ev in pairs(remove_events) do
+  script.on_event(ev, on_entity_removed, REMOVE_FILTER)
+end
+
+-- Unified death hook (filtered to tracked entities + planetary barrier segments & AI faction)
 script.on_event(defines.events.on_entity_died, function(event)
   local entity = event.entity
   if not (entity and entity.valid) then return end
@@ -944,14 +1167,44 @@ script.on_event(defines.events.on_entity_died, function(event)
       collapse_planetary_wall(entry, event.tick)
     end
   elseif entity.name == ORBITAL_NAME then
-    unregister_orbital(entity)
+    unregister_orbital(entity, event)
   elseif entity.name == PLANETARY_NAME then
-    unregister_planetary(entity)
+    unregister_planetary(entity, event)
   else
     aperture.on_removed(entity)
+    reactor_ctrl.on_removed(entity, event)
+    orbital_lab.on_removed(entity, event)
   end
+  thermal.on_removed(entity)
+  ai_agents.on_removed(entity)
+  ai_faction.on_removed(entity)
+end, DEATH_FILTER)
+
+script.on_event(defines.events.on_selected_entity_changed, function(event)
+  thermal.on_selected_entity_changed(event)
 end)
 
-script.on_event(defines.events.on_gui_opened, function(event) aperture.on_gui_opened(event) end)
-script.on_event(defines.events.on_gui_closed, function(event) aperture.on_gui_closed(event) end)
-script.on_event(defines.events.on_gui_click,  function(event) aperture.on_gui_click(event)  end)
+script.on_event("aom-open-field-projector", function(event)
+  deflector.on_custom_open(event)
+end)
+
+script.on_event(defines.events.on_gui_opened, function(event)
+  aperture.on_gui_opened(event)
+  deflector.on_gui_opened(event)
+  reactor_ctrl.on_gui_opened(event)
+  orbital_lab.on_gui_opened(event)
+end)
+
+script.on_event(defines.events.on_gui_closed, function(event)
+  aperture.on_gui_closed(event)
+  deflector.on_gui_closed(event)
+  reactor_ctrl.on_gui_closed(event)
+  orbital_lab.on_gui_closed(event)
+end)
+
+script.on_event(defines.events.on_gui_click, function(event)
+  aperture.on_gui_click(event)
+  deflector.on_gui_click(event)
+  reactor_ctrl.on_gui_click(event)
+  orbital_lab.on_gui_click(event)
+end)

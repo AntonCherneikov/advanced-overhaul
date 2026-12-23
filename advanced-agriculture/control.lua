@@ -36,11 +36,10 @@ local STOMPER_SHELL_MAP = {
     ["big-stomper-pentapod"]    = "big-stomper-shell"
 }
 
-local STOMPER_DEATH_FILTERS = {
-    {filter = "name", name = "small-stomper-pentapod"},
-    {filter = "name", name = "medium-stomper-pentapod"},
-    {filter = "name", name = "big-stomper-pentapod"}
-}
+local STOMPER_DEATH_FILTERS = {}
+for entity_name in pairs(STOMPER_SHELL_MAP) do
+    STOMPER_DEATH_FILTERS[#STOMPER_DEATH_FILTERS + 1] = {filter = "name", name = entity_name}
+end
 
 
 -- ============================================================================
@@ -433,7 +432,7 @@ end)
 -- 7. PENTAPOD HARVESTING (NATIVE DECONSTRUCTION & DECAY REGISTRATION)
 -- ============================================================================
 
-script.on_event(defines.events.on_entity_died, function(event)
+local function on_stomper_died(event)
     local entity = event.entity
     local shell_name = STOMPER_SHELL_MAP[entity.name]
     if not shell_name then return end
@@ -460,7 +459,9 @@ script.on_event(defines.events.on_entity_died, function(event)
             expire_tick = event.tick + SHELL_DECAY_TICKS
         }
     end
-end, STOMPER_DEATH_FILTERS)
+end
+
+script.on_event(defines.events.on_entity_died, on_stomper_died, STOMPER_DEATH_FILTERS)
 
 -- ============================================================================
 -- 8. CONSOLE COMMAND: MANUAL SWARM TRIGGER (/trigger_swarm)

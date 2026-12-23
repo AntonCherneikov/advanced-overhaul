@@ -49,11 +49,15 @@ data:extend({
       {
         type = "unlock-recipe",
         recipe = "planetary-field-projector"
-      }
+      },
+	  {
+		type = "unlock-recipe",
+		recipe = "field-topology-dataset"
+	  }
     },
     prerequisites = {
       "particle-accelerator"
-	  },
+    },
     unit = {
       count = 1000,
       ingredients = {
@@ -71,7 +75,7 @@ data:extend({
       time = 60
     }
   },
-    {
+  {
     type = "technology",
     name = "field-projector",
     icon = "__advanced-orbital-manufacturing__/graphics/icons/field-projector.png",
@@ -83,7 +87,8 @@ data:extend({
       }
     },
     prerequisites = {
-      "particle-accelerator", "planetary-field-projector"
+      "particle-accelerator",
+      "planetary-field-projector"
     },
     unit = {
       count = 4000,
@@ -97,7 +102,7 @@ data:extend({
         {"metallurgic-science-pack", 1},
         {"electromagnetic-science-pack", 1},
         {"cryogenic-science-pack", 1},
-		{"promethium-science-pack", 1}
+        {"promethium-science-pack", 1}
       },
       time = 60
     }
@@ -133,7 +138,7 @@ data:extend({
         {"metallurgic-science-pack", 1},
         {"electromagnetic-science-pack", 1},
         {"cryogenic-science-pack", 1},
-		{"promethium-science-pack", 1}
+        {"promethium-science-pack", 1}
       },
       time = 60
     }

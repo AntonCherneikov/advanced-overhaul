@@ -88,7 +88,7 @@ analysis_building.drawing_box = {{-2.5, -2.5}, {2.5, 2.5}}
 analysis_building.surface_conditions = {
   {
     property = "gravity",
-    max = 2
+    max = 3
   }
 }
 analysis_building.researching_speed = 1.5
