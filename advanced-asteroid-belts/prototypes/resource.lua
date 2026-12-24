@@ -122,7 +122,7 @@ terminus_ice.localised_name = {"", "Terminus Ice"}
 terminus_ice.minable.result = nil
 terminus_ice.minable.results = {
     {type = "item", name = "regolith", amount = 2},
-    {type = "item", name = "ice", amount = 3},
+    {type = "item", name = "clathrate-hydrate", amount = 3},
     {type = "item", name = "helium-3-crystal", amount = 1, independent_probability = 0.02}
 }
 
