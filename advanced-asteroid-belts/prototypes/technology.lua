@@ -185,6 +185,22 @@ data:extend({
   },
   {
     type = "technology",
+    name = "clathrate-processing",
+    icon = "__advanced-asteroid-belts__/graphics/icons/clathrate-hydrate.png",
+    icon_size = 256,
+    effects = {
+      {type = "unlock-recipe", recipe = "clathrate-crushing"},
+      {type = "unlock-recipe", recipe = "clathrate-volatile-fractionation"}
+    },
+    prerequisites = {"regolith-processing"},
+    unit = {
+      count = 500,
+      ingredients = base_ingredients,
+      time = 60
+    }
+  },
+  {
+    type = "technology",
     name = "beryllium-thruster-tech",
     icon = "__advanced-asteroid-belts__/graphics/icons/beryllium-thruster.png",
     icon_size = 64,
