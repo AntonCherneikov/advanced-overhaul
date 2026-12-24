@@ -298,6 +298,16 @@ data:extend({
   },
   {
     type = "item",
+    name = "clathrate-hydrate",
+    icon = "__advanced-asteroid-belts__/graphics/icons/clathrate-hydrate.png",
+    icon_size = 256,
+    subgroup = "raw-resource",
+    order = "c[clathrate]-a[dust]",
+    stack_size = 100,
+    weight = 1 * kg,
+  },
+  {
+    type = "item",
     name = "regolith",
     icon = "__advanced-asteroid-belts__/graphics/icons/regolith.png",
     icon_size = 256,
