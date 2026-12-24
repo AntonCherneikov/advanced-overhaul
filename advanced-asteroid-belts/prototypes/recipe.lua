@@ -812,7 +812,53 @@ data:extend({
     allow_productivity = true,
     auto_recycle = false
   },
+				
+  -- ==========================================
+  -- CLATHRATE HYDRATE PROCESSING
+  -- ==========================================
+  {
+    type = "recipe",
+    name = "clathrate-crushing",
+    order = "b[clathrate]-a[clathrate-crushing]",
+    subgroup = "space-platform-tiles",
+    categories = {"crushing"},
+    energy_required = 2,
+    ingredients = {
+      {type = "item", name = "clathrate-hydrate", amount = 10}
+    },
+    results = {
+      {type = "item", name = "ice", amount = 6},
+      {type = "item", name = "clathrate-volatile-ice", amount = 2}
+    },
+    icon = "__advanced-asteroid-belts__/graphics/icons/clathrate-volatile.png",
+    icon_size = 256,
+    allow_productivity = true,
+    auto_recycle = false
+  },
 
+  {
+    type = "recipe",
+    name = "clathrate-volatile-fractionation",
+    categories = {"oil-processing"},
+    enabled = false,
+    energy_required = 5,
+    ingredients = {
+      {type = "item",  name = "clathrate-volatile-ice", amount = 10},
+      {type = "fluid", name = "steam",                  amount = 50}
+    },
+    results = {
+      {type = "fluid", name = "carbon-dioxide", amount = 110},
+      {type = "fluid", name = "methane",    amount = 60},
+      {type = "fluid", name = "ammonia",        amount = 30}
+    },
+    icon = "__advanced-asteroid-belts__/graphics/icons/clathrate-volatile.png",
+    icon_size = 256,
+    subgroup = "fluid-recipes",
+    order = "b[clathrate]-b[clathrate-volatile-fractionation]",
+    allow_productivity = true,
+    auto_recycle = false
+  },
+		
   -- ==========================================
   -- PROMETHIUM & DIAMOND PROCESSING
   -- ==========================================
