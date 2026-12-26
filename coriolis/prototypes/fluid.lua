@@ -267,6 +267,6 @@ data:extend({
 	subgroup = "coriolis-fluids",
     order = "a[fluid]-m[metallic-hydrogen]",
 	auto_barrel = false,
-	fuel_value = "480kJ"
+	fuel_value = "1480kJ"
   }
 })
