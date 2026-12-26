@@ -262,7 +262,7 @@ data:extend({
     name = "liquid-hydrogen",
     categories = {"cryogenics"},
     enabled = false,
-    energy_required = 60,
+    energy_required = 20,
     main_product = "liquid-hydrogen",
     subgroup = "atmospheric-gases",
     order = "c[phase-change]-a[liquid-hydrogen]",
@@ -297,7 +297,7 @@ data:extend({
     name = "liquid-oxygen",
     categories = {"cryogenics"},
     enabled = false,
-    energy_required = 60,
+    energy_required = 20,
     main_product = "liquid-oxygen",
     subgroup = "atmospheric-gases",
     order = "c[phase-change]-a[liquid-oxygen]",
@@ -332,7 +332,7 @@ data:extend({
     name = "liquid-helium",
     categories = {"cryogenics"},
     enabled = false,
-    energy_required = 60,
+    energy_required = 20,
     main_product = "liquid-helium",
     subgroup = "atmospheric-gases",
     order = "c[phase-change]-b[liquid-helium]",
@@ -348,12 +348,12 @@ data:extend({
     name = "superfluid-helium",
     categories = {"cryogenics"},
     enabled = false,
-    energy_required = 120,
+    energy_required = 20,
     main_product = "superfluid-helium",
     subgroup = "atmospheric-gases",
     order = "c[phase-change]-c[superfluid-helium]",
     ingredients = {
-      {type = "fluid", name = "liquid-helium", amount = 1000}
+      {type = "fluid", name = "liquid-helium", amount = 100}
     },
     results = {
       {type = "fluid", name = "superfluid-helium", amount = 100}
@@ -363,17 +363,17 @@ data:extend({
     type = "recipe",
     name = "methane-liquefaction",
     categories = {"cryogenics"},
-    energy_required = 10,
+    energy_required = 20,
     enabled = false,
     auto_recycle = false,
     main_product = "liquid-methane",
     subgroup = "atmospheric-gases",
     order = "c[phase-change]-d[liquid-methane]",
     ingredients = {
-      {type = "fluid", name = "methane", amount = 10}
+      {type = "fluid", name = "methane", amount = 1000}
     },
     results = {
-      {type = "fluid", name = "liquid-methane", amount = 1, temperature = -165}
+      {type = "fluid", name = "liquid-methane", amount = 100}
     }
   },
   {
@@ -392,7 +392,7 @@ data:extend({
       {type = "fluid", name = "liquid-methane", amount = 100}
     },
     results = {
-      {type = "fluid", name = "methane", amount = 1000, temperature = 15}
+      {type = "fluid", name = "methane", amount = 1000}
     }
   },
   {
@@ -418,7 +418,7 @@ data:extend({
     name = "metallic-hydrogen",
     categories = {"quantum-stabilization"},
     enabled = false,
-    energy_required = 180,
+    energy_required = 18,
     main_product = "metallic-hydrogen",
     subgroup = "atmospheric-gases",
     order = "d[quantum]-a[metallic-hydrogen]",
@@ -427,7 +427,7 @@ data:extend({
       {type = "fluid", name = "superfluid-helium", amount = 500}
     },
     results = {
-      {type = "fluid", name = "liquid-helium", amount = 1000},
+      {type = "fluid", name = "liquid-helium", amount = 480},
       {type = "fluid", name = "metallic-hydrogen", amount = 100}
     }
   },
