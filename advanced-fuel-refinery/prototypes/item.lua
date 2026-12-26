@@ -71,5 +71,15 @@ data:extend({
         order = "a[adv-fuels]-06[methalox-propellant-canister]",
         weight = 10000,
         stack_size = 20
-    }
+    },
+    {
+    type = "item",
+    name = "metallic-hydrogen-propellant-canister",
+    icon = "__advanced-fuel-refinery__/graphics/icons/metallic-hydrogen-propellant-canister.png",
+    icon_size = 256,
+    subgroup = "advanced-fuels",
+    order = "a[adv-fuels]-07[metallic-hydrogen-propellant-canister]",
+    weight = 10000,
+    stack_size = 20
+  }
 })
