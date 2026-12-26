@@ -308,7 +308,47 @@ data:extend({
     icon_size = 256,
     allow_productivity = false
   },
-
+  -- ==========================================
+  -- METALLIC HYDROGEN PACKAGING
+  -- ==========================================
+  {
+    type = "recipe",
+    name = "metallic-hydrogen-propellant-canister",
+    category = "fuel-refining",
+    enabled = false,
+    energy_required = 50,
+    ingredients = {
+      {type = "item", name = "propellant-canister", amount = 1},
+      {type = "fluid", name = "metallic-hydrogen", amount = 1000}
+    },
+    results = {
+      {type = "item", name = "metallic-hydrogen-propellant-canister", amount = 1}
+    },
+    main_product = "metallic-hydrogen-propellant-canister",
+    subgroup = "advanced-fuels",
+    order = "a[canisters]-h[metallic-hydrogen-propellant-canister]",
+    allow_productivity = false
+  },
+  {
+    type = "recipe",
+    name = "empty-metallic-hydrogen-propellant-canister",
+    category = "fuel-refining",
+    enabled = false,
+    energy_required = 5,
+    ingredients = {
+      {type = "item", name = "metallic-hydrogen-propellant-canister", amount = 1}
+    },
+    results = {
+      {type = "item", name = "propellant-canister", amount = 1},
+      {type = "fluid", name = "metallic-hydrogen", amount = 1000}
+    },
+    main_product = "metallic-hydrogen",
+    icon = "__advanced-fuel-refinery__/graphics/icons/decant-metallic-hydrogen-propellant-canister.png",
+    icon_size = 256,
+    subgroup = "advanced-fuels",
+    order = "b[decant]-h[empty-metallic-hydrogen-propellant-canister]",
+    allow_productivity = false
+  },
   -- ==========================================
   -- LIQUID HYDROGEN PACKAGING
   -- ==========================================
