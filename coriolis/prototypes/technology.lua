@@ -278,6 +278,35 @@ data:extend({
     },
     order = "e-a"
   },
+		{
+    type = "technology",
+    name = "advanced-mono-propellant-metallic-hydrogen",
+    icon = "__advanced-fuel-refinery__/graphics/icons/metallic-hydrogen-propellant-canister.png",
+    icon_size = 256,
+    prerequisites = {
+      "quantum-stabilization"
+    },
+    effects = {
+      {type = "unlock-recipe", recipe = "metallic-hydrogen-propellant-canister"},
+      {type = "unlock-recipe", recipe = "empty-metallic-hydrogen-propellant-canister"}
+    },
+    unit = {
+      count = 500,
+      ingredients = {
+        {"automation-science-pack", 1},
+        {"logistic-science-pack", 1},
+        {"chemical-science-pack", 1},
+        {"production-science-pack", 1},
+        {"utility-science-pack", 1},
+        {"space-science-pack", 1},
+        {"metallurgic-science-pack", 1},
+        {"cryogenic-science-pack", 1},
+		{"electromagnetic-science-pack", 1}
+      },
+      time = 60
+    },
+    order = "c-c-d"
+  },
   {
     type = "technology",
     name = "advanced-superfluidity",
