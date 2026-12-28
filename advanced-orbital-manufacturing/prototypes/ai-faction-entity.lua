@@ -169,3 +169,59 @@ if ai_gen.output_fluid_box then
 end
 
 data:extend({ ai_gen })
+
+-- ===========================================================================
+-- AI-FACTION SiC-Catalyzed Dry Co-Polymerization
+-- ===========================================================================
+if data.raw.fluid["methane"] and data.raw.fluid["carbon-dioxide"] and data.raw.item["silicon-carbide"] then
+  local plastic_item = data.raw.item["plastic-bar"]
+  local sic_item     = data.raw.item["silicon-carbide"]
+
+  local poly_icons = {
+    {
+      icon      = (plastic_item and plastic_item.icon) or "__base__/graphics/icons/plastic-bar.png",
+      icon_size = (plastic_item and plastic_item.icon_size) or 64
+    }
+  }
+  if sic_item and sic_item.icon then
+    local sic_size = sic_item.icon_size or 64
+    table.insert(poly_icons, {
+      icon      = sic_item.icon,
+      icon_size = sic_size,
+      scale     = (32 / sic_size) * 0.5,
+      shift     = { 8, 8 },
+      tint      = { r = 0.45, g = 0.92, b = 1.0, a = 1.0 }
+    })
+  end
+
+  data:extend({
+    {
+      type = "recipe",
+      name = "aom-ai-sic-polymerization",
+      icons = poly_icons,
+      categories = {"chemistry"}, 
+      enabled = false,
+      hidden_in_factoriopedia = true,
+      allow_as_intermediate = false,
+      allow_productivity = false,
+      auto_recycle = false,
+      energy_required = 5,
+      ingredients = {
+        { type = "fluid", name = "methane",         amount = 60 },
+        { type = "fluid", name = "carbon-dioxide",  amount = 20 },
+        { type = "item",  name = "silicon-carbide", amount = 1  }
+      },
+      results = {
+        { type = "item",  name = "plastic-bar", amount = 6  },
+        { type = "fluid", name = "water",       amount = 20 }
+      },
+      main_product = "plastic-bar",
+      crafting_machine_tint = {
+        primary    = { r = 0.35, g = 0.88, b = 0.96, a = 1.0 },
+        secondary  = { r = 0.85, g = 0.95, b = 0.98, a = 1.0 },
+        tertiary   = { r = 0.18, g = 0.48, b = 0.56, a = 1.0 },
+        quaternary = { r = 0.55, g = 0.92, b = 1.00, a = 1.0 }
+      }
+    }
+  })
+end

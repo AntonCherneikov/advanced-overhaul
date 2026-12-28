@@ -172,7 +172,7 @@ local function attach_snowflake(entity)
 end
 
 -- ==============================================================================
--- 3. DYNAMIC ON_TICK MANAGEMENT
+-- 3. DYNAMIC ON_TICK & ON_NTH_TICK MANAGEMENT
 -- ==============================================================================
 local on_tick_registered = false
 local on_tick_handler
@@ -240,6 +240,20 @@ local function update_on_tick_registration(force_enable)
   end
 end
 
+local conduit_tick_registered = false
+local on_conduit_nth_tick
+
+local function sync_conduit_tick()
+  local has_conduits = storage.vanilla_conduits ~= nil and next(storage.vanilla_conduits) ~= nil
+  if has_conduits and not conduit_tick_registered then
+    script.on_nth_tick(2, on_conduit_nth_tick)
+    conduit_tick_registered = true
+  elseif not has_conduits and conduit_tick_registered then
+    script.on_nth_tick(2, nil)
+    conduit_tick_registered = false
+  end
+end
+
 -- ==============================================================================
 -- 4. INITIALIZATION & STATE MANAGEMENT
 -- ==============================================================================
@@ -274,11 +288,13 @@ end
 script.on_init(function()
   init_storage()
   update_on_tick_registration()
+  sync_conduit_tick()
 end)
 
 script.on_load(function()
-  -- Read-only: restore dynamic on_tick if jobs were active when saved
+  -- Read-only: restore dynamic handlers if active when saved
   update_on_tick_registration()
+  sync_conduit_tick()
 end)
 
 script.on_configuration_changed(function()
@@ -321,6 +337,7 @@ script.on_configuration_changed(function()
   end
 
   update_on_tick_registration()
+  sync_conduit_tick()
 end)
 
 -- ==============================================================================
@@ -388,6 +405,7 @@ local function on_entity_built(event)
 
   if VANILLA_CONDUITS[name] then
     storage.vanilla_conduits[u_id] = entity
+    sync_conduit_tick()
   elseif FROZEN_CONDUITS[name] then
     storage.frozen_pipes[u_id] = entity
     attach_snowflake(entity)
@@ -469,6 +487,10 @@ local function on_entity_destroyed(event)
 
   if storage.vanilla_conduits[u_id] then
     storage.vanilla_conduits[u_id] = nil
+    if storage.conduit_index == u_id then
+      storage.conduit_index = nil
+    end
+    sync_conduit_tick()
   elseif storage.frozen_pipes[u_id] then
     storage.frozen_pipes[u_id] = nil
     destroy_snowflake(u_id)
@@ -501,14 +523,22 @@ end)
 -- ==============================================================================
 -- 6. CRYOGENIC FREEZE & THAW LOOPS
 -- ==============================================================================
-script.on_nth_tick(2, function()
+on_conduit_nth_tick = function()
   local conduits = storage.vanilla_conduits
+  if not conduits or next(conduits) == nil then
+    storage.conduit_index = nil
+    sync_conduit_tick()
+    return
+  end
+
   local key = storage.conduit_index
 
   -- Guard against a stale key if that conduit was destroyed between ticks
   if key ~= nil and conduits[key] == nil then
     key = nil
   end
+
+  local pruned = false
 
   for _ = 1, 100 do
     local k, entity = next(conduits, key)
@@ -532,11 +562,10 @@ script.on_nth_tick(2, function()
             if new_ent then
               storage.frozen_pipes[new_ent.unit_number] = new_ent
               attach_snowflake(new_ent)
-              conduits[k] = nil
-              storage.pipe_heaters[k] = nil
-            else
-              key = k
             end
+            conduits[k] = nil
+            storage.pipe_heaters[k] = nil
+            pruned = true
           else
             key = k
           end
@@ -549,14 +578,20 @@ script.on_nth_tick(2, function()
     else
       conduits[k] = nil
       storage.pipe_heaters[k] = nil
+      pruned = true
     end
   end
 
   storage.conduit_index = key
-end)
+
+  if pruned then
+    sync_conduit_tick()
+  end
+end
 
 script.on_nth_tick(60, function()
   local to_remove_pipes = {}
+  local thawed_any = false
   for u_id, entity in pairs(storage.frozen_pipes) do
     if entity.valid then
       if is_pipe_heated(entity) then
@@ -571,6 +606,7 @@ script.on_nth_tick(60, function()
           storage.vanilla_conduits[new_ent.unit_number] = new_ent
           storage.pipe_heaters[u_id] = nil
           to_remove_pipes[#to_remove_pipes + 1] = u_id
+          thawed_any = true
         end
       end
     else
@@ -580,6 +616,7 @@ script.on_nth_tick(60, function()
     end
   end
   for _, id in ipairs(to_remove_pipes) do storage.frozen_pipes[id] = nil end
+  if thawed_any then sync_conduit_tick() end
 
   local replacements = {}
   local to_remove_chests = {}
@@ -810,6 +847,7 @@ script.on_nth_tick(120, function(event)
               target = entity,
               target_offset = {0, -0.5 - (math.random() * 0.5)},
               color = {r = 0.2, g = 1.0, b = 0.2},
+              scale = 1.2,
               time_to_live = 60,
               alignment = "center"
             })

@@ -45,6 +45,35 @@ local DEFAULT_MODS = {
 }
 
 -- ============================================================================
+-- OPEN GUI TRACKING HELPERS
+-- ============================================================================
+
+local function ensure_open_gui_map()
+  storage.deflector_open_guis = storage.deflector_open_guis or {}
+  return storage.deflector_open_guis
+end
+
+local function has_any_panel_for_player(player)
+  if not (player and player.valid) then return false end
+  local scr = player.gui.screen[SCR_FRAME_NAME]
+  if scr and scr.valid then return true end
+  local rel_p = player.gui.relative[REL_PLANETARY_NAME]
+  if rel_p and rel_p.valid then return true end
+  local rel_o = player.gui.relative[REL_ORBITAL_NAME]
+  if rel_o and rel_o.valid then return true end
+  return false
+end
+
+local function sync_player_open_state(player)
+  if not (player and player.valid) then return end
+  if has_any_panel_for_player(player) then
+    ensure_open_gui_map()[player.index] = true
+  elseif storage and storage.deflector_open_guis then
+    storage.deflector_open_guis[player.index] = nil
+  end
+end
+
+-- ============================================================================
 -- MODIFIER MATH & ALT-MODE BADGE
 -- ============================================================================
 
@@ -378,6 +407,7 @@ end
 local function destroy_relative_by_name(player, frame_name)
   local f = player and player.valid and player.gui.relative[frame_name]
   if f and f.valid then f.destroy() end
+  sync_player_open_state(player)
 end
 
 local function destroy_all_relatives(player)
@@ -388,6 +418,7 @@ end
 local function destroy_screen(player)
   local f = player and player.valid and player.gui.screen[SCR_FRAME_NAME]
   if f and f.valid then f.destroy() end
+  sync_player_open_state(player)
 end
 
 local function open_planetary_relative(player, entity)
@@ -415,6 +446,7 @@ local function open_planetary_relative(player, entity)
   end
 
   populate_panel(frame, entry, PLANETARY_NAME)
+  sync_player_open_state(player)
 end
 
 local function open_orbital_relative(player, entity)
@@ -446,6 +478,7 @@ local function open_orbital_relative(player, entity)
   end
 
   populate_panel(frame, entry, ORBITAL_NAME)
+  sync_player_open_state(player)
 end
 
 local function open_orbital_screen(player, entity)
@@ -486,6 +519,7 @@ local function open_orbital_screen(player, entity)
   populate_panel(frame, entry, ORBITAL_NAME)
   frame.auto_center = true
   player.opened = frame
+  sync_player_open_state(player)
 end
 
 -- ============================================================================
@@ -546,6 +580,14 @@ function D.on_gui_closed(event)
     elseif event.entity.name == ORBITAL_NAME then
       destroy_relative_by_name(player, REL_ORBITAL_NAME)
     end
+  elseif storage and storage.deflector_open_guis and storage.deflector_open_guis[event.player_index] then
+    sync_player_open_state(player)
+  end
+end
+
+function D.on_player_left_game(event)
+  if storage and storage.deflector_open_guis then
+    storage.deflector_open_guis[event.player_index] = nil
   end
 end
 
@@ -569,6 +611,7 @@ function D.on_gui_click(event)
   local entry = get_entry_by_id(frame.tags.kind, frame.tags.id)
   if not (entry and entry.entity and entry.entity.valid) then
     frame.destroy()
+    sync_player_open_state(player)
     return
   end
 
@@ -576,35 +619,57 @@ function D.on_gui_click(event)
   populate_panel(frame, entry, frame.tags.kind)
 end
 
+function D.has_open_guis()
+  local map = storage and storage.deflector_open_guis
+  return map ~= nil and next(map) ~= nil
+end
+
 function D.refresh_open_guis()
-  for _, player in pairs(game.connected_players) do
-    local scr = player.gui.screen[SCR_FRAME_NAME]
-    if scr and scr.valid and scr.tags and scr.tags.id then
-      local entry = get_entry_by_id(ORBITAL_NAME, scr.tags.id)
-      if entry and entry.entity and entry.entity.valid then
-        populate_panel(scr, entry, ORBITAL_NAME)
-      else
-        scr.destroy()
-      end
-    end
+  local map = storage and storage.deflector_open_guis
+  if not (map and next(map) ~= nil) then return end
 
-    local rel_p = player.gui.relative[REL_PLANETARY_NAME]
-    if rel_p and rel_p.valid and rel_p.tags and rel_p.tags.id then
-      local entry = get_entry_by_id(PLANETARY_NAME, rel_p.tags.id)
-      if entry and entry.entity and entry.entity.valid then
-        populate_panel(rel_p, entry, PLANETARY_NAME)
-      else
-        rel_p.destroy()
-      end
-    end
+  for p_idx in pairs(map) do
+    local player = game.get_player(p_idx)
+    if not (player and player.valid and player.connected) then
+      map[p_idx] = nil
+    else
+      local any_open = false
 
-    local rel_o = player.gui.relative[REL_ORBITAL_NAME]
-    if rel_o and rel_o.valid and rel_o.tags and rel_o.tags.id then
-      local entry = get_entry_by_id(ORBITAL_NAME, rel_o.tags.id)
-      if entry and entry.entity and entry.entity.valid then
-        populate_panel(rel_o, entry, ORBITAL_NAME)
-      else
-        rel_o.destroy()
+      local scr = player.gui.screen[SCR_FRAME_NAME]
+      if scr and scr.valid and scr.tags and scr.tags.id then
+        local entry = get_entry_by_id(ORBITAL_NAME, scr.tags.id)
+        if entry and entry.entity and entry.entity.valid then
+          populate_panel(scr, entry, ORBITAL_NAME)
+          any_open = true
+        else
+          scr.destroy()
+        end
+      end
+
+      local rel_p = player.gui.relative[REL_PLANETARY_NAME]
+      if rel_p and rel_p.valid and rel_p.tags and rel_p.tags.id then
+        local entry = get_entry_by_id(PLANETARY_NAME, rel_p.tags.id)
+        if entry and entry.entity and entry.entity.valid then
+          populate_panel(rel_p, entry, PLANETARY_NAME)
+          any_open = true
+        else
+          rel_p.destroy()
+        end
+      end
+
+      local rel_o = player.gui.relative[REL_ORBITAL_NAME]
+      if rel_o and rel_o.valid and rel_o.tags and rel_o.tags.id then
+        local entry = get_entry_by_id(ORBITAL_NAME, rel_o.tags.id)
+        if entry and entry.entity and entry.entity.valid then
+          populate_panel(rel_o, entry, ORBITAL_NAME)
+          any_open = true
+        else
+          rel_o.destroy()
+        end
+      end
+
+      if not any_open then
+        map[p_idx] = nil
       end
     end
   end

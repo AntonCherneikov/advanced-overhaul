@@ -4,26 +4,57 @@
 
 local T = {}
 
-local DEFAULT_POLL_INTERVAL = 30 -- 0.5s thermodynamic & overheat step
-local DEFAULT_GLOW_INTERVAL = 12 -- ~5x/sec heat-glow shimmer sync
+local THERMAL_TICK_CADENCE  = 6  -- Driven by script.on_nth_tick(6, ...) in force-projector.lua
+local THERMAL_BUCKETS       = 5  -- 5 buckets * 6 ticks = 30 ticks (0.5s thermodynamic step per entity)
+local DEFAULT_POLL_INTERVAL = THERMAL_TICK_CADENCE * THERMAL_BUCKETS -- 30 ticks
+local DEFAULT_GLOW_INTERVAL = 12 -- ~5x/sec heat-glow shimmer sync (every 2nd 6-tick call)
+local AI_FACTION_FORCE      = "aom_ai_faction"
+local SCHEMA_VERSION        = 2
 
 -- Runtime-only profile registry populated at load time via T.register_profile
 local PROFILES = {}
 
 -- ===========================================================================
--- STORAGE
+-- STORAGE & INDEXING
 -- ===========================================================================
+local function is_ai_faction_entity(entity)
+  return entity ~= nil and entity.valid
+     and entity.force ~= nil and entity.force.valid
+     and entity.force.name == AI_FACTION_FORCE
+end
+
 local function ensure_storage()
   storage.thermal_shunts = storage.thermal_shunts or {
+    schema_version    = SCHEMA_VERSION,
     entities          = {}, -- [unit_number] = state
-    hover_icons       = {}, -- [player_index] = LuaRenderObject
-    next_thermal_tick = 0,
-    last_thermal_tick = 0,
-    next_glow_tick    = 0
+    glow_entities     = {}, -- [unit_number] = state (ONLY profiles with heat_glow_sprite)
+    buckets           = {}, -- [0..4] = { [unit_number] = state }
+    bucket_last_ticks = {}, -- [0..4] = tick
+    hover_icons       = {}  -- [player_index] = LuaRenderObject
   }
-  storage.thermal_shunts.entities    = storage.thermal_shunts.entities or {}
-  storage.thermal_shunts.hover_icons = storage.thermal_shunts.hover_icons or {}
-  return storage.thermal_shunts
+  local s = storage.thermal_shunts
+  s.entities          = s.entities or {}
+  s.glow_entities     = s.glow_entities or {}
+  s.hover_icons       = s.hover_icons or {}
+  s.bucket_last_ticks = s.bucket_last_ticks or {}
+  s.buckets           = s.buckets or {}
+  for b = 0, THERMAL_BUCKETS - 1 do
+    s.buckets[b] = s.buckets[b] or {}
+  end
+  return s
+end
+
+local function index_state(s, id, state, profile)
+  s.entities[id] = state
+  local bucket = s.buckets[id % THERMAL_BUCKETS]
+  if bucket then
+    bucket[id] = state
+  end
+  if profile and profile.heat_glow_sprite then
+    s.glow_entities[id] = state
+  else
+    s.glow_entities[id] = nil
+  end
 end
 
 -- ===========================================================================
@@ -79,10 +110,20 @@ end
 
 local function destroy_state(s, id)
   local state = s.entities[id]
-  if not state then return end
-  destroy_glow(state)
-  destroy_sink(state)
-  s.entities[id] = nil
+  if state then
+    destroy_glow(state)
+    destroy_sink(state)
+    s.entities[id] = nil
+  end
+  if s.glow_entities then
+    s.glow_entities[id] = nil
+  end
+  if s.buckets then
+    local bucket = s.buckets[id % THERMAL_BUCKETS]
+    if bucket then
+      bucket[id] = nil
+    end
+  end
 end
 
 local function show_overheat_text(entity, profile, temp)
@@ -176,6 +217,7 @@ local function draw_hover_icon_for_player(player, sel)
   destroy_hover_icon(player_index)
 
   if not (sel and sel.valid) then return end
+  if is_ai_faction_entity(sel) then return end
 
   local target_name = (sel.name == "entity-ghost") and sel.ghost_name or sel.name
   local profile = PROFILES[target_name]
@@ -289,7 +331,7 @@ end
 
 local function step_entity_thermal(s, id, state, profile, tick, dt_sec)
   local entity = state.entity
-  if not (entity and entity.valid) then
+  if not (entity and entity.valid) or is_ai_faction_entity(entity) then
     destroy_state(s, id)
     return false
   end
@@ -358,8 +400,14 @@ function T.is_managed(entity_name)
   return PROFILES[entity_name] ~= nil
 end
 
+function T.has_entities()
+  local s = storage.thermal_shunts
+  return s ~= nil and s.entities ~= nil and next(s.entities) ~= nil
+end
+
 function T.attach(entity)
   if not (entity and entity.valid) then return nil end
+  if is_ai_faction_entity(entity) then return nil end
   local profile = PROFILES[entity.name]
   if not profile then return nil end
 
@@ -369,6 +417,7 @@ function T.attach(entity)
   if state then
     state.entity = entity
     state.name = entity.name
+    index_state(s, id, state, profile)
     ensure_sink(state, profile)
     return state
   end
@@ -383,7 +432,7 @@ function T.attach(entity)
     last_temp           = profile.ambient_temp or 15.0,
     next_warn_text_tick = 0
   }
-  s.entities[id] = state
+  index_state(s, id, state, profile)
   ensure_sink(state, profile)
   return state
 end
@@ -460,7 +509,7 @@ end
 -- LIFECYCLE & EVENT HOOKS (Dispatched from scripts/force-projector.lua)
 -- ===========================================================================
 function T.on_built(entity)
-  if entity and entity.valid and PROFILES[entity.name] then
+  if entity and entity.valid and PROFILES[entity.name] and not is_ai_faction_entity(entity) then
     T.attach(entity)
   end
 end
@@ -473,6 +522,8 @@ end
 
 function T.on_rotated(entity)
   if not (entity and entity.valid) then return end
+  if is_ai_faction_entity(entity) then return end
+
   local target_name = (entity.name == "entity-ghost") and entity.ghost_name or entity.name
   local profile = PROFILES[target_name]
   if not profile then return end
@@ -495,29 +546,42 @@ end
 function T.scan_all()
   local s = ensure_storage()
 
-  -- Prune dead or unregistered entries
+  -- Reset secondary indices cleanly before rebuilding
+  s.glow_entities = {}
+  s.buckets = {}
+  s.bucket_last_ticks = {}
+  for b = 0, THERMAL_BUCKETS - 1 do
+    s.buckets[b] = {}
+  end
+
+  -- Prune dead, unregistered, or AI-faction entries and re-index survivors
   for id, state in pairs(s.entities) do
     local profile = PROFILES[state.name]
-    if not (profile and state.entity and state.entity.valid) then
+    if not (profile and state.entity and state.entity.valid) or is_ai_faction_entity(state.entity) then
       destroy_state(s, id)
     else
+      index_state(s, id, state, profile)
       ensure_sink(state, profile)
     end
   end
 
-  -- Discover all registered entities across all surfaces
+  -- Discover all registered non-AI entities across all surfaces
   local names = {}
   for name in pairs(PROFILES) do
     names[#names + 1] = name
   end
-  if #names == 0 then return end
-
-  for _, surface in pairs(game.surfaces) do
-    local found = surface.find_entities_filtered({ name = names })
-    for _, entity in pairs(found) do
-      T.attach(entity)
+  if #names > 0 then
+    for _, surface in pairs(game.surfaces) do
+      local found = surface.find_entities_filtered({ name = names })
+      for _, entity in pairs(found) do
+        if not is_ai_faction_entity(entity) then
+          T.attach(entity)
+        end
+      end
     end
   end
+
+  s.schema_version = SCHEMA_VERSION
 end
 
 function T.on_init()
@@ -531,8 +595,8 @@ function T.on_configuration_changed()
 end
 
 function T.on_tick(event)
-  -- Self-heal on live save reload without requiring a mod version bump
-  if not storage.thermal_shunts then
+  -- Self-heal / migrate on live save reload without requiring a mod version bump
+  if not (storage.thermal_shunts and storage.thermal_shunts.schema_version == SCHEMA_VERSION) then
     T.scan_all()
   end
 
@@ -540,9 +604,11 @@ function T.on_tick(event)
   if not s then return end
   local tick = event.tick
 
-  -- 1. Thermodynamic heat injection & overheat damage (~2x/sec)
-  if tick >= (s.next_thermal_tick or 0) then
-    local last = s.last_thermal_tick
+  -- 1. Bucketed thermodynamic heat injection & overheat damage (1/5 of entities every 6 ticks -> 2 Hz per entity)
+  local bucket_idx = math.floor(tick / THERMAL_TICK_CADENCE) % THERMAL_BUCKETS
+  local bucket = s.buckets and s.buckets[bucket_idx]
+  if bucket and next(bucket) ~= nil then
+    local last = s.bucket_last_ticks[bucket_idx]
     local dt_sec
     if last and last > 0 then
       dt_sec = math.max(0, math.min(2.0, (tick - last) / 60))
@@ -550,10 +616,9 @@ function T.on_tick(event)
     else
       dt_sec = DEFAULT_POLL_INTERVAL / 60
     end
-    s.last_thermal_tick = tick
-    s.next_thermal_tick = tick + DEFAULT_POLL_INTERVAL
+    s.bucket_last_ticks[bucket_idx] = tick
 
-    for id, state in pairs(s.entities) do
+    for id, state in pairs(bucket) do
       local profile = PROFILES[state.name]
       if not profile then
         destroy_state(s, id)
@@ -561,15 +626,15 @@ function T.on_tick(event)
         step_entity_thermal(s, id, state, profile, tick, dt_sec)
       end
     end
+  else
+    s.bucket_last_ticks[bucket_idx] = tick
   end
 
-  -- 2. Heat-glow sprite sync (~5x/sec)
-  if tick >= (s.next_glow_tick or 0) then
-    s.next_glow_tick = tick + DEFAULT_GLOW_INTERVAL
-
-    for id, state in pairs(s.entities) do
+  -- 2. Heat-glow sprite sync (~5x/sec) — ONLY iterates profiles with heat_glow_sprite
+  if tick % DEFAULT_GLOW_INTERVAL == 0 and s.glow_entities and next(s.glow_entities) ~= nil then
+    for id, state in pairs(s.glow_entities) do
       local profile = PROFILES[state.name]
-      if not (profile and state.entity and state.entity.valid) then
+      if not (profile and profile.heat_glow_sprite and state.entity and state.entity.valid) then
         destroy_state(s, id)
       else
         local temp = T.get_temperature(id, profile.ambient_temp)
@@ -587,6 +652,12 @@ function T.on_selected_entity_changed(event)
     return
   end
   draw_hover_icon_for_player(player, player.selected)
+end
+
+function T.on_player_left_game(event)
+  if event and event.player_index then
+    destroy_hover_icon(event.player_index)
+  end
 end
 
 return T

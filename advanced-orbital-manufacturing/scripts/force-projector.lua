@@ -143,8 +143,8 @@ end
 local on_tick_handler
 
 local function has_any_projectors()
-  return (storage.projectors and next(storage.projectors) ~= nil)
-      or (storage.planetary_projectors and next(storage.planetary_projectors) ~= nil)
+  return (storage and storage.projectors and next(storage.projectors) ~= nil)
+      or (storage and storage.planetary_projectors and next(storage.planetary_projectors) ~= nil)
 end
 
 local function update_tick_registration()
@@ -923,9 +923,140 @@ local AI_FACTION_WATCH_TYPES = {
   "gate"
 }
 
-local BUILD_FILTER  = build_entity_filter(build_names, AI_FACTION_WATCH_TYPES)
-local REMOVE_FILTER = build_entity_filter(remove_names, AI_FACTION_WATCH_TYPES)
-local DEATH_FILTER  = build_entity_filter(death_names, AI_FACTION_WATCH_TYPES)
+local CORE_BUILD_FILTER   = build_entity_filter(build_names, nil)
+local WATCH_BUILD_FILTER  = build_entity_filter(build_names, AI_FACTION_WATCH_TYPES)
+local CORE_REMOVE_FILTER  = build_entity_filter(remove_names, nil)
+local WATCH_REMOVE_FILTER = build_entity_filter(remove_names, AI_FACTION_WATCH_TYPES)
+local CORE_DEATH_FILTER   = build_entity_filter(death_names, nil)
+local WATCH_DEATH_FILTER  = build_entity_filter(death_names, AI_FACTION_WATCH_TYPES)
+
+-- ============================================================================
+-- DYNAMIC TICK & WATCH-FILTER COORDINATION
+-- ============================================================================
+
+local function get_ai_hub_surface()
+  local af = storage and storage.ai_faction
+  return (af and af.hub_surface) or "terminus"
+end
+
+local function wants_ai_watch_build()
+  if ai_faction.needs_watch_events then
+    return ai_faction.needs_watch_events()
+  end
+  local af = storage and storage.ai_faction
+  if not af then return false end
+  return af.stage == 1 or af.sub_beat == "2_eval"
+end
+
+local function wants_ai_watch_remove()
+  if ai_faction.needs_remove_watch_events then
+    return ai_faction.needs_remove_watch_events()
+  end
+  local af = storage and storage.ai_faction
+  if not af then return false end
+  return (af.stage or 0) >= 1
+end
+
+local function has_aperture_work()
+  if aperture.has_active_work then
+    return aperture.has_active_work()
+  end
+  if storage and storage.apertures and next(storage.apertures) ~= nil then
+    return true
+  end
+  local g = storage and storage.aperture_gantries
+  if g and g.docks and next(g.docks) ~= nil then
+    return true
+  end
+  return false
+end
+
+local function has_ai_ghost_sweeps()
+  local af = storage and storage.ai_faction
+  return af ~= nil and af.pending_sweeps ~= nil and #af.pending_sweeps > 0
+end
+
+local function has_thermal_work()
+  if thermal.has_entities then
+    return thermal.has_entities()
+  end
+  if not (storage and storage.thermal_shunts) then
+    -- Allow one tick for legacy self-heal scan if storage was not initialized yet
+    return true
+  end
+  return storage.thermal_shunts.entities ~= nil and next(storage.thermal_shunts.entities) ~= nil
+end
+
+local function has_open_guis()
+  local def_open  = deflector.has_open_guis ~= nil and deflector.has_open_guis() or false
+  local dock_open = aperture.has_open_dock_guis ~= nil and aperture.has_open_dock_guis() or false
+  return def_open or dock_open
+end
+
+local sync_ai_watch_filters
+local sync_nth_tick_handlers
+
+local function on_nth_tick_3(event)
+  local ap_work = has_aperture_work()
+  if ap_work then
+    aperture.on_nth_tick(event)
+  end
+
+  local sweeps = has_ai_ghost_sweeps()
+  if sweeps then
+    ai_faction.on_tick(event)
+  end
+
+  if not (has_aperture_work() or has_ai_ghost_sweeps()) then
+    script.on_nth_tick(3, nil)
+  end
+end
+
+local function on_nth_tick_6(event)
+  if thermal.on_nth_tick_6 then
+    thermal.on_nth_tick_6(event)
+  else
+    thermal.on_tick(event)
+  end
+
+  if not has_thermal_work() then
+    script.on_nth_tick(6, nil)
+  end
+end
+
+local function on_nth_tick_12()
+  deflector.refresh_open_guis()
+  if aperture.refresh_open_dock_guis then
+    aperture.refresh_open_dock_guis()
+  end
+
+  if not has_open_guis() then
+    script.on_nth_tick(12, nil)
+  end
+end
+
+local function on_nth_tick_30(event)
+  ai_agents.on_tick(event)
+
+  -- Avoid double-running ai_faction.on_tick on ticks already handled by on_nth_tick_3
+  if not has_ai_ghost_sweeps() then
+    ai_faction.on_tick(event)
+  end
+
+  sync_ai_watch_filters(false)
+
+  -- Arm 3-tick sweep handler immediately if ai_faction just queued a ghost sweep
+  if has_ai_ghost_sweeps() then
+    script.on_nth_tick(3, on_nth_tick_3)
+  end
+end
+
+sync_nth_tick_handlers = function()
+  local need_3 = has_aperture_work() or has_ai_ghost_sweeps()
+  script.on_nth_tick(3,  need_3 and on_nth_tick_3 or nil)
+  script.on_nth_tick(6,  has_thermal_work() and on_nth_tick_6 or nil)
+  script.on_nth_tick(12, has_open_guis() and on_nth_tick_12 or nil)
+end
 
 -- ============================================================================
 -- LIFECYCLE & EVENT HANDLERS
@@ -939,10 +1070,14 @@ script.on_init(function()
   ai_agents.on_init()
   ai_faction.on_init()
   reactor_ctrl.on_init()
+  sync_ai_watch_filters(true)
+  sync_nth_tick_handlers()
 end)
 
 script.on_load(function()
   update_tick_registration()
+  sync_ai_watch_filters(true)
+  sync_nth_tick_handlers()
 end)
 
 script.on_configuration_changed(function()
@@ -953,11 +1088,14 @@ script.on_configuration_changed(function()
   ai_agents.on_configuration_changed()
   ai_faction.on_configuration_changed()
   reactor_ctrl.on_configuration_changed()
+  sync_ai_watch_filters(true)
+  sync_nth_tick_handlers()
 end)
 
 -- Forward custom Alignment Drift stage transitions to the rogue AI faction
 script.on_event(ai_agents.get_drift_event_id(), function(event)
   ai_faction.on_drift_stage_changed(event)
+  sync_ai_watch_filters(false)
 end)
 
 -- Main tick loop: bucketed orbital updates + dirty-only planetary healing
@@ -1023,15 +1161,8 @@ on_tick_handler = function(event)
   end
 end
 
-script.on_nth_tick(3, function(event)
-  thermal.on_tick(event)
-  ai_agents.on_tick(event)
-  ai_faction.on_tick(event)
-  aperture.on_nth_tick(event)
-  if event.tick % 12 == 0 then
-    deflector.refresh_open_guis()
-  end
-end)
+-- Low-frequency (2 Hz) coordinator for AI agents, AI faction, and watch-filter sync
+script.on_nth_tick(30, on_nth_tick_30)
 
 -- Event-driven wakeup + reactive arc flare & hit flash when a planetary shield segment takes damage
 script.on_event(defines.events.on_entity_damaged, function(event)
@@ -1093,7 +1224,7 @@ script.on_event(defines.events.on_player_flipped_entity, function(event)
   thermal.on_flipped(event.entity)
 end)
 
--- Unified placement hooks (filtered to tracked entities + AI faction watch types)
+-- Unified placement hooks (dynamically narrowed via CORE_BUILD_FILTER / WATCH_BUILD_FILTER)
 local build_events = {
   defines.events.on_built_entity,
   defines.events.on_robot_built_entity,
@@ -1107,9 +1238,19 @@ end
 local function on_entity_built(event)
   local entity = event.entity or event.created_entity
   if not (entity and entity.valid) then return end
-  if entity.name == ORBITAL_NAME then
+
+  local name = entity.name
+  if not build_names[name] then
+    -- Watch-only type (belt, pipe, inserter, wall, etc.): skip immediately off Terminus
+    if entity.surface.name == get_ai_hub_surface() then
+      ai_faction.on_built(entity)
+    end
+    return
+  end
+
+  if name == ORBITAL_NAME then
     register_orbital(entity)
-  elseif entity.name == PLANETARY_NAME then
+  elseif name == PLANETARY_NAME then
     register_planetary(entity)
   else
     aperture.on_built(entity)
@@ -1117,13 +1258,10 @@ local function on_entity_built(event)
   thermal.on_built(entity)
   ai_agents.on_built(entity)
   ai_faction.on_built(entity)
+  sync_nth_tick_handlers()
 end
 
-for _, ev in pairs(build_events) do
-  script.on_event(ev, on_entity_built, BUILD_FILTER)
-end
-
--- Unified removal hooks (filtered to tracked entities + reactor-controller, orbital lab & AI faction)
+-- Unified removal hooks (dynamically narrowed via CORE_REMOVE_FILTER / WATCH_REMOVE_FILTER)
 local remove_events = {
   defines.events.on_player_mined_entity,
   defines.events.on_robot_mined_entity,
@@ -1136,9 +1274,21 @@ end
 local function on_entity_removed(event)
   local entity = event.entity
   if not (entity and entity.valid) then return end
-  if entity.name == ORBITAL_NAME then
+
+  local name = entity.name
+  if not remove_names[name] then
+    if entity.surface.name == get_ai_hub_surface() then
+      ai_faction.on_removed(entity)
+      if has_ai_ghost_sweeps() then
+        script.on_nth_tick(3, on_nth_tick_3)
+      end
+    end
+    return
+  end
+
+  if name == ORBITAL_NAME then
     unregister_orbital(entity, event)
-  elseif entity.name == PLANETARY_NAME then
+  elseif name == PLANETARY_NAME then
     unregister_planetary(entity, event)
   else
     aperture.on_removed(entity)
@@ -1148,27 +1298,35 @@ local function on_entity_removed(event)
   thermal.on_removed(entity)
   ai_agents.on_removed(entity)
   ai_faction.on_removed(entity)
+  sync_nth_tick_handlers()
 end
 
-for _, ev in pairs(remove_events) do
-  script.on_event(ev, on_entity_removed, REMOVE_FILTER)
-end
-
--- Unified death hook (filtered to tracked entities + planetary barrier segments & AI faction)
-script.on_event(defines.events.on_entity_died, function(event)
+-- Unified death hook (dynamically narrowed via CORE_DEATH_FILTER / WATCH_DEATH_FILTER)
+local function on_entity_died(event)
   local entity = event.entity
   if not (entity and entity.valid) then return end
 
-  if entity.name == SEGMENT_NAME and storage.segment_owners then
+  local name = entity.name
+  if not death_names[name] then
+    if entity.surface.name == get_ai_hub_surface() then
+      ai_faction.on_removed(entity)
+      if has_ai_ghost_sweeps() then
+        script.on_nth_tick(3, on_nth_tick_3)
+      end
+    end
+    return
+  end
+
+  if name == SEGMENT_NAME and storage.segment_owners then
     local owner_id = storage.segment_owners[entity.unit_number]
     storage.segment_owners[entity.unit_number] = nil
     local entry = owner_id and storage.planetary_projectors and storage.planetary_projectors[owner_id]
     if entry and entry.active then
       collapse_planetary_wall(entry, event.tick)
     end
-  elseif entity.name == ORBITAL_NAME then
+  elseif name == ORBITAL_NAME then
     unregister_orbital(entity, event)
-  elseif entity.name == PLANETARY_NAME then
+  elseif name == PLANETARY_NAME then
     unregister_planetary(entity, event)
   else
     aperture.on_removed(entity)
@@ -1178,7 +1336,37 @@ script.on_event(defines.events.on_entity_died, function(event)
   thermal.on_removed(entity)
   ai_agents.on_removed(entity)
   ai_faction.on_removed(entity)
-end, DEATH_FILTER)
+  sync_nth_tick_handlers()
+end
+
+local last_watch_build  = nil
+local last_watch_remove = nil
+
+sync_ai_watch_filters = function(force)
+  local wb = wants_ai_watch_build()
+  local wr = wants_ai_watch_remove()
+
+  if force or wb ~= last_watch_build then
+    local b_filter = wb and WATCH_BUILD_FILTER or CORE_BUILD_FILTER
+    for _, ev in ipairs(build_events) do
+      script.on_event(ev, on_entity_built, b_filter)
+    end
+    last_watch_build = wb
+  end
+
+  if force or wr ~= last_watch_remove then
+    local r_filter = wr and WATCH_REMOVE_FILTER or CORE_REMOVE_FILTER
+    for _, ev in ipairs(remove_events) do
+      script.on_event(ev, on_entity_removed, r_filter)
+    end
+    local d_filter = wr and WATCH_DEATH_FILTER or CORE_DEATH_FILTER
+    script.on_event(defines.events.on_entity_died, on_entity_died, d_filter)
+    last_watch_remove = wr
+  end
+end
+
+-- Initial registration at control load (re-synced in on_init / on_load / on_configuration_changed)
+sync_ai_watch_filters(true)
 
 script.on_event(defines.events.on_selected_entity_changed, function(event)
   thermal.on_selected_entity_changed(event)
@@ -1186,6 +1374,7 @@ end)
 
 script.on_event("aom-open-field-projector", function(event)
   deflector.on_custom_open(event)
+  sync_nth_tick_handlers()
 end)
 
 script.on_event(defines.events.on_gui_opened, function(event)
@@ -1193,6 +1382,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
   deflector.on_gui_opened(event)
   reactor_ctrl.on_gui_opened(event)
   orbital_lab.on_gui_opened(event)
+  sync_nth_tick_handlers()
 end)
 
 script.on_event(defines.events.on_gui_closed, function(event)
@@ -1200,6 +1390,7 @@ script.on_event(defines.events.on_gui_closed, function(event)
   deflector.on_gui_closed(event)
   reactor_ctrl.on_gui_closed(event)
   orbital_lab.on_gui_closed(event)
+  sync_nth_tick_handlers()
 end)
 
 script.on_event(defines.events.on_gui_click, function(event)
@@ -1207,4 +1398,15 @@ script.on_event(defines.events.on_gui_click, function(event)
   deflector.on_gui_click(event)
   reactor_ctrl.on_gui_click(event)
   orbital_lab.on_gui_click(event)
+  sync_nth_tick_handlers()
+end)
+
+script.on_event(defines.events.on_player_left_game, function(event)
+  if aperture.on_player_left_game then
+    aperture.on_player_left_game(event)
+  end
+  if deflector.on_player_left_game then
+    deflector.on_player_left_game(event)
+  end
+  sync_nth_tick_handlers()
 end)

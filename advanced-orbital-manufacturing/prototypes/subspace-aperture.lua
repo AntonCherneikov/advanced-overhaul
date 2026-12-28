@@ -481,14 +481,16 @@ data:extend(prototypes)
 -- ===========================================================================
 -- 7. LAND-SIDE GANTRY DOCK (8x8 Solid-Ground Umbilical Manifold)
 -- ===========================================================================
-local am3 = data.raw["assembling-machine"]["assembling-machine-3"]
+local am3 = data.raw["assembling-machine"] and data.raw["assembling-machine"]["assembling-machine-3"]
 local dock_pipe_picture = am3 and am3.fluid_boxes and am3.fluid_boxes[1] and am3.fluid_boxes[1].pipe_picture or nil
 local dock_pipe_covers = pipecoverspictures()
 
-local dock_radius_sprite = util.table.deepcopy(
-  data.raw["mining-drill"]["electric-mining-drill"].radius_visualisation_picture
-)
-dock_radius_sprite.tint = {r = 0.25, g = 0.85, b = 1.0, a = 0.75}
+local emd = data.raw["mining-drill"] and data.raw["mining-drill"]["electric-mining-drill"]
+local dock_radius_sprite = emd and emd.radius_visualisation_picture
+  and util.table.deepcopy(emd.radius_visualisation_picture) or nil
+if dock_radius_sprite then
+  dock_radius_sprite.tint = {r = 0.25, g = 0.85, b = 1.0, a = 0.75}
+end
 
 -- Lower-right corner circuit terminal (clear of West/East fluid ports, North heat port & center yoke)
 local gantry_connector_def = {
@@ -620,12 +622,12 @@ local gantry_prototypes = {
       uses_beacon_effects = false,
       uses_surface_effects = false
     },
-    radius_visualisation_specification = {
+    radius_visualisation_specification = dock_radius_sprite and {
       sprite = dock_radius_sprite,
       distance = 44,
       draw_in_cursor = true,
       draw_on_selection = true
-    },
+    } or nil,
     fluid_boxes_off_when_no_fluid_recipe = false,
     fluid_boxes = {
       {

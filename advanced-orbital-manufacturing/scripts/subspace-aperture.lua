@@ -72,6 +72,26 @@ end
 local function ensure_storage()
   storage.apertures = storage.apertures or {}
   storage.aperture_slice_owner = storage.aperture_slice_owner or {}
+  storage.aperture_open_dock_guis = storage.aperture_open_dock_guis or {}
+end
+
+local function set_aperture_power(ap, id, watts)
+  if watts <= 0 then
+    if not ap.power_zeroed then
+      gantry.set_aperture_power_load(id, 0)
+      ap.power_zeroed = true
+    end
+  else
+    ap.power_zeroed = false
+    gantry.set_aperture_power_load(id, watts)
+  end
+end
+
+local function force_zero_aperture_power(ap, id)
+  gantry.set_aperture_power_load(id, 0)
+  if ap then
+    ap.power_zeroed = true
+  end
 end
 
 local function set_render_glow(render_obj, r, g, b)
@@ -242,21 +262,24 @@ local function spawn_chevron_thump(ap, chev_ent, tick)
     surface = chev_ent.surface,
     render_layer = "light-effect"
   })
-  table.insert(ap.thump_rings, {
+  ap.thump_rings[#ap.thump_rings + 1] = {
     obj = obj,
     start_tick = tick,
     duration = THUMP_FLASH_TICKS
-  })
+  }
 end
 
 local function update_thump_rings(ap, tick)
-  if not ap.thump_rings or #ap.thump_rings == 0 then return end
-  for i = #ap.thump_rings, 1, -1 do
-    local tr = ap.thump_rings[i]
+  local rings = ap.thump_rings
+  if not rings or #rings == 0 then return end
+  for i = #rings, 1, -1 do
+    local tr = rings[i]
     local t = (tick - tr.start_tick) / tr.duration
     if not (tr.obj and tr.obj.valid) or t >= 1.0 then
       if tr.obj and tr.obj.valid then tr.obj.destroy() end
-      table.remove(ap.thump_rings, i)
+      local last = #rings
+      rings[i] = rings[last]
+      rings[last] = nil
     else
       local ease = 1 - (1 - t) * (1 - t)
       tr.obj.radius = 2.4 + 5.8 * ease
@@ -619,7 +642,7 @@ local function update_opening(ap, id, tick, power_mult)
   local done, impact_now = opening_fx.update(ap, tick)
   if impact_now then
     ap.tear_played = true
-    gantry.set_aperture_power_load(id, IGNITION_POWER_GW * (power_mult or 1.0) * 1e9)
+    set_aperture_power(ap, id, IGNITION_POWER_GW * (power_mult or 1.0) * 1e9)
     play_sound(anchor.surface, "subspace-aperture-open", anchor.position, 1.0)
     local open_ticks = math.floor(OPEN_SOUND_DURATION_SEC * 60)
     ap.hum_start_tick = tick + math.max(1, open_ticks - HUM_CROSSFADE_TICKS)
@@ -678,7 +701,7 @@ local function initiate_manual_dial(id, ap, tick)
   ap.last_error = nil
   ap.state = "priming"
   ap.prime_start_tick = tick
-  gantry.set_aperture_power_load(id, 0)
+  force_zero_aperture_power(ap, id)
   sync_dock_power(ap, id, true, deployed)
   game.print({"", "[Subspace Aperture] Priming Gantry Docks for manual dial..."})
   return true
@@ -686,7 +709,7 @@ end
 
 local function manual_shutdown(id, ap, reason_label)
   if not ap or ap.state == "closing" then return end
-  gantry.set_aperture_power_load(id, 0)
+  force_zero_aperture_power(ap, id)
   ap.last_error = reason_label or "Manual shutdown."
   close_wormhole(ap, true, "standby", "[Subspace Aperture] Manual shutdown initiated. Collapsing event horizon...")
   sync_dock_power(ap, id, false, 0)
@@ -701,6 +724,9 @@ local function destroy_dock_gui(player)
   if existing and existing.valid then
     existing.destroy()
   end
+  if storage and storage.aperture_open_dock_guis then
+    storage.aperture_open_dock_guis[player.index] = nil
+  end
 end
 
 local function update_dock_gui(player, dock)
@@ -711,8 +737,8 @@ local function update_dock_gui(player, dock)
 
   local frame = player.gui.relative[GUI_FRAME_NAME]
   if frame and frame.valid then
-  local is_remote = (player.controller_type == defines.controllers.remote)
-  frame.style.left_margin = is_remote and 0 or 435
+    local is_remote = (player.controller_type == defines.controllers.remote)
+    frame.style.left_margin = is_remote and 0 or 435
     local anchor = frame.anchor
     if not (frame.inner and frame.inner.lbl_temp and anchor and anchor.position == defines.relative_gui_position.bottom) then
       frame.destroy()
@@ -734,6 +760,8 @@ local function update_dock_gui(player, dock)
     })
     frame.style.minimal_width = 440
     frame.style.maximal_width = 448
+    local is_remote = (player.controller_type == defines.controllers.remote)
+    frame.style.left_margin = is_remote and 0 or 435
 
     local inner = frame.add({
       type = "frame",
@@ -903,13 +931,13 @@ local function update_dock_gui(player, dock)
 end
 
 function M.on_gui_opened(event)
-  if event.gui_type ~= defines.gui_type.entity then return end
-  local ent = event.entity
   local player = game.get_player(event.player_index)
-  if not player then return end
+  if not (player and player.valid) then return end
 
-  if ent and ent.valid and ent.name == DOCK_NAME then
-    update_dock_gui(player, ent)
+  if event.gui_type == defines.gui_type.entity and event.entity and event.entity.valid and event.entity.name == DOCK_NAME then
+    ensure_storage()
+    update_dock_gui(player, event.entity)
+    storage.aperture_open_dock_guis[player.index] = true
   else
     destroy_dock_gui(player)
   end
@@ -917,9 +945,16 @@ end
 
 function M.on_gui_closed(event)
   local player = game.get_player(event.player_index)
-  if not player then return end
-  if event.entity and event.entity.valid and event.entity.name == DOCK_NAME then
+  if not (player and player.valid) then return end
+  if (event.entity and event.entity.valid and event.entity.name == DOCK_NAME)
+    or (storage.aperture_open_dock_guis and storage.aperture_open_dock_guis[event.player_index]) then
     destroy_dock_gui(player)
+  end
+end
+
+function M.on_player_left_game(event)
+  if storage and storage.aperture_open_dock_guis then
+    storage.aperture_open_dock_guis[event.player_index] = nil
   end
 end
 
@@ -929,7 +964,7 @@ function M.on_gui_click(event)
   if el.name ~= BTN_DIAL_NAME and el.name ~= BTN_STOP_NAME then return end
 
   local player = game.get_player(event.player_index)
-  if not player then return end
+  if not (player and player.valid) then return end
   local frame = player.gui.relative[GUI_FRAME_NAME]
   if not (frame and frame.valid) then return end
 
@@ -951,14 +986,36 @@ function M.on_gui_click(event)
   end
 end
 
-local function refresh_open_dock_guis()
-  for _, player in pairs(game.connected_players) do
-    if player.opened_gui_type == defines.gui_type.entity
+function M.has_open_dock_guis()
+  local map = storage and storage.aperture_open_dock_guis
+  return map ~= nil and next(map) ~= nil
+end
+
+function M.refresh_open_dock_guis()
+  local map = storage and storage.aperture_open_dock_guis
+  if not (map and next(map) ~= nil) then return end
+
+  for p_idx in pairs(map) do
+    local player = game.get_player(p_idx)
+    if player and player.valid and player.connected
+      and player.opened_gui_type == defines.gui_type.entity
       and player.opened and player.opened.valid
       and player.opened.name == DOCK_NAME then
       update_dock_gui(player, player.opened)
+    else
+      if player and player.valid then
+        destroy_dock_gui(player)
+      end
+      map[p_idx] = nil
     end
   end
+end
+
+function M.has_active_work()
+  if storage and storage.apertures and next(storage.apertures) ~= nil then
+    return true
+  end
+  return gantry.has_docks()
 end
 
 -- ===========================================================================
@@ -1025,6 +1082,7 @@ local function register_anchor(anchor)
     tear_played = false,
     docks_active = nil,
     last_deployed_count = -1,
+    power_zeroed = false,
     last_tick = nil,
     prime_start_tick = nil,
     stall_start_tick = nil,
@@ -1102,7 +1160,7 @@ function M.on_removed(entity)
     local id = entity.unit_number
     local ap = storage.apertures[id]
     if ap then
-      gantry.set_aperture_power_load(id, 0)
+      force_zero_aperture_power(ap, id)
       if ap.state == "opening" or ap.state == "open" then
         play_sound(entity.surface, "subspace-aperture-close", entity.position, 1.0)
       end
@@ -1135,7 +1193,7 @@ function M.on_removed(entity)
         end
         ap.glows[idx] = nil
 
-        gantry.set_aperture_power_load(owner_id, 0)
+        force_zero_aperture_power(ap, owner_id)
         if ap.state == "closing" then
           ap.close_target_state = "building"
         elseif ap.state ~= "building" then
@@ -1215,7 +1273,7 @@ local function check_open_power_health(ap, id, st, tick, is_ignition)
       err_short = string.format("Collapsed — %d/%d docks working, %.0f%% buffer at %.1f GW.", working, MIN_REQUIRED_GANTRIES, (st.power_ratio or 0) * 100, fail_gw)
     end
     ap.last_error = err_short
-    gantry.set_aperture_power_load(id, 0)
+    force_zero_aperture_power(ap, id)
     close_wormhole(ap, true, "standby", "[Subspace Aperture] " .. err_short .. " Collapsing event horizon...")
     sync_dock_power(ap, id, false, 0)
     return false
@@ -1227,240 +1285,244 @@ end
 function M.on_nth_tick(event)
   gantry.on_tick(event)
 
-  local tick = event.tick
-  if tick % 12 == 0 then
-    refresh_open_dock_guis()
-  end
-
   if not storage.apertures then return end
+  local tick = event.tick
 
   for id, ap in pairs(storage.apertures) do
     if not (ap.anchor and ap.anchor.valid) then
-      gantry.set_aperture_power_load(id, 0)
+      force_zero_aperture_power(ap, id)
       destroy_aperture_visuals(ap)
       storage.apertures[id] = nil
     else
       local dt = ap.last_tick and math.max(0, tick - ap.last_tick) or 0
       ap.last_tick = tick
 
-      update_thump_rings(ap, tick)
-
-      if ap.hum_start_tick and tick >= ap.hum_start_tick then
-        ap.hum_start_tick = nil
-        if ap.state == "opening" or ap.state == "open" then
-          spawn_ambient_hum(ap)
-        end
+      if ap.thump_rings and #ap.thump_rings > 0 then
+        update_thump_rings(ap, tick)
       end
 
-      local st       = gantry.get_aperture_status(id)
-      local deployed = st.deployed or 0
-      local working  = st.working or 0
-      local stab_ok  = (st.stabilized_ok == true)
-      local pmult    = st.power_mult or 1.0
-      local built    = count_built_slices(ap)
-
-      -- Immediate master SCRAM if any linked Gantry Dock is disabled by circuit condition
-      if st.circuit_scram and (ap.state == "priming" or ap.state == "dialing" or ap.state == "opening" or ap.state == "open") then
-        local was_pre_horizon = (ap.state == "priming" or ap.state == "dialing")
-        gantry.set_aperture_power_load(id, 0)
-        ap.last_error = "Circuit SCRAM active on a linked Gantry Dock."
-        close_wormhole(ap, true, "standby", "[Subspace Aperture] Circuit SCRAM triggered — collapsing event horizon...")
-        sync_dock_power(ap, id, false, 0)
-        if was_pre_horizon then
-          game.print({"", "[Subspace Aperture] Circuit SCRAM triggered — dial aborted."})
-        end
-
-      elseif ap.state == "building" then
-        gantry.set_aperture_power_load(id, 0)
-        sync_dock_power(ap, id, false, deployed)
-        if built == 24 then
+      -- Idle apertures ("building" / "standby" / "closed"): zero power once on entry and poll at 1 Hz
+      local state = ap.state
+      if state == "building" or state == "standby" or state == "closed" then
+        if state == "closed" then
           ap.state = "standby"
+          state = "standby"
+        end
+        set_aperture_power(ap, id, 0)
+        if tick % 60 == 0 then
+          local st       = gantry.get_aperture_status(id)
+          local deployed = st.deployed or 0
+          local built    = count_built_slices(ap)
+          sync_dock_power(ap, id, false, deployed)
+          if state == "building" and built == 24 then
+            ap.state = "standby"
+          elseif state == "standby" and built < 24 then
+            ap.state = "building"
+          end
+        end
+      else
+        if ap.hum_start_tick and tick >= ap.hum_start_tick then
+          ap.hum_start_tick = nil
+          if state == "opening" or state == "open" then
+            spawn_ambient_hum(ap)
+          end
         end
 
-      elseif ap.state == "closed" or ap.state == "standby" then
-        if ap.state == "closed" then ap.state = "standby" end
-        gantry.set_aperture_power_load(id, 0)
-        sync_dock_power(ap, id, false, deployed)
-        if built < 24 then
-          ap.state = "building"
-        end
+        local st       = gantry.get_aperture_status(id)
+        local deployed = st.deployed or 0
+        local working  = st.working or 0
+        local stab_ok  = (st.stabilized_ok == true)
+        local pmult    = st.power_mult or 1.0
+        local built    = count_built_slices(ap)
 
-      elseif ap.state == "closing" then
-        -- Docks stay off at 0 W while the 15.2s chaotic stutter collapse plays out
-        gantry.set_aperture_power_load(id, 0)
-        sync_dock_power(ap, id, false, deployed)
-        local done = closing_fx.update(ap, tick)
-        update_ring_glows(ap, tick)
-        if done then
-          clear_active_effects(ap)
-          ap.locked_chevrons = 0
-          local next_state = ap.close_target_state or "standby"
-          ap.state = (built < 24) and "building" or next_state
+        -- Immediate master SCRAM if any linked Gantry Dock is disabled by circuit condition
+        if st.circuit_scram and (state == "priming" or state == "dialing" or state == "opening" or state == "open") then
+          local was_pre_horizon = (state == "priming" or state == "dialing")
+          force_zero_aperture_power(ap, id)
+          ap.last_error = "Circuit SCRAM active on a linked Gantry Dock."
+          close_wormhole(ap, true, "standby", "[Subspace Aperture] Circuit SCRAM triggered — collapsing event horizon...")
+          sync_dock_power(ap, id, false, 0)
+          if was_pre_horizon then
+            game.print({"", "[Subspace Aperture] Circuit SCRAM triggered — dial aborted."})
+          end
+
+        elseif state == "closing" then
+          -- Docks stay off at 0 W while the 15.2s chaotic stutter collapse plays out
+          set_aperture_power(ap, id, 0)
+          sync_dock_power(ap, id, false, deployed)
+          local done = closing_fx.update(ap, tick)
           update_ring_glows(ap, tick)
-        end
+          if done then
+            clear_active_effects(ap)
+            ap.locked_chevrons = 0
+            local next_state = ap.close_target_state or "standby"
+            ap.state = (built < 24) and "building" or next_state
+            update_ring_glows(ap, tick)
+          end
 
-      elseif ap.state == "priming" then
-        gantry.set_aperture_power_load(id, 0)
-        if built < 24 then
-          ap.last_error = "Ring incomplete."
-          ap.state = "building"
-          sync_dock_power(ap, id, false, deployed)
-        elseif deployed < MIN_REQUIRED_GANTRIES then
-          ap.last_error = string.format("Priming aborted — fewer than %d docks deployed.", MIN_REQUIRED_GANTRIES)
-          ap.state = "standby"
-          sync_dock_power(ap, id, false, deployed)
-        elseif not stab_ok then
-          ap.last_error = string.format("Priming aborted — need %d+ Tensor Stabilization Controllers (%d/%d).", MIN_REQUIRED_GANTRIES, st.stabilized or 0, MIN_REQUIRED_GANTRIES)
-          ap.state = "standby"
-          sync_dock_power(ap, id, false, deployed)
-        else
-          sync_dock_power(ap, id, true, deployed)
-          if working >= MIN_REQUIRED_GANTRIES then
-            start_dialing(ap, tick)
-            gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[1] * pmult * 1e9)
-            game.print({"", string.format(
-              "[Subspace Aperture] %d/%d+ Gantry Docks online (%.0f%% GW load). Initiating chevron lock sequence...",
-              working, MIN_REQUIRED_GANTRIES, pmult * 100
-            )})
-          elseif (tick - (ap.prime_start_tick or tick)) >= PRIME_TIMEOUT_TICKS then
-            ap.last_error = string.format("Priming failed — only %d/%d docks working (check fluids/cells/power).", working, MIN_REQUIRED_GANTRIES)
+        elseif state == "priming" then
+          set_aperture_power(ap, id, 0)
+          if built < 24 then
+            ap.last_error = "Ring incomplete."
+            ap.state = "building"
+            sync_dock_power(ap, id, false, deployed)
+          elseif deployed < MIN_REQUIRED_GANTRIES then
+            ap.last_error = string.format("Priming aborted — fewer than %d docks deployed.", MIN_REQUIRED_GANTRIES)
             ap.state = "standby"
             sync_dock_power(ap, id, false, deployed)
-            game.print({"", "[Subspace Aperture] " .. ap.last_error})
-          end
-        end
-
-      elseif ap.state == "dialing" then
-        if built < 24 then
-          gantry.set_aperture_power_load(id, 0)
-          ap.last_error = "Ring incomplete."
-          close_wormhole(ap, false, "building", nil, true)
-          sync_dock_power(ap, id, false, deployed)
-        elseif deployed < MIN_REQUIRED_GANTRIES then
-          gantry.set_aperture_power_load(id, 0)
-          ap.last_error = string.format("Dial aborted — fewer than %d docks linked.", MIN_REQUIRED_GANTRIES)
-          close_wormhole(ap, false, "standby", nil, true)
-          sync_dock_power(ap, id, false, deployed)
-          game.print({"", "[Subspace Aperture] " .. ap.last_error})
-        else
-          sync_dock_power(ap, id, true, deployed)
-
-          local next_c    = clamp((ap.locked_chevrons or 0) + 1, 1, 8)
-          local target_gw = CHEVRON_POWER_GW[next_c] * pmult
-          gantry.set_aperture_power_load(id, target_gw * 1e9)
-
-          if working < MIN_REQUIRED_GANTRIES or (st.power_ok == false) or (not stab_ok) then
-            ap.charge_start_tick = (ap.charge_start_tick or tick) + dt
-            ap.next_lock_tick    = (ap.next_lock_tick or (tick + CHARGE_DURATION_TICKS)) + dt
-
-            if not ap.stall_start_tick then
-              ap.stall_start_tick = tick
-            else
-              local stall_elapsed = tick - ap.stall_start_tick
-              if not ap.stall_warned and stall_elapsed >= BROWNOUT_WARN_TICKS then
-                ap.stall_warned = true
-                if not stab_ok then
-                  game.print({"", string.format(
-                    "[Subspace Aperture] Tensor Stabilization lock lost (%d/%d controllers). Chevron %d lock stalled...",
-                    st.stabilized or 0, MIN_REQUIRED_GANTRIES, next_c
-                  )})
-                elseif st.power_ok == false then
-                  game.print({"", string.format(
-                    "[Subspace Aperture] Grid brownout at %.2f GW (%.0f%% buffer). Chevron %d lock stalled...",
-                    target_gw, (st.power_ratio or 0) * 100, next_c
-                  )})
-                else
-                  game.print({"", string.format(
-                    "[Subspace Aperture] Gantry feed insufficient (%d/%d working). Chevron %d lock stalled...",
-                    working, MIN_REQUIRED_GANTRIES, next_c
-                  )})
-                end
-              end
-              if stall_elapsed >= DIAL_STALL_ABORT_TICKS then
-                local err_msg
-                if not stab_ok then
-                  err_msg = string.format("Tensor lock lost at Chevron %d (%d/%d controllers).", next_c, st.stabilized or 0, MIN_REQUIRED_GANTRIES)
-                elseif st.power_ok == false then
-                  err_msg = string.format("Brownout at Chevron %d (%.2f GW, %.0f%% buffer).", next_c, target_gw, (st.power_ratio or 0) * 100)
-                else
-                  err_msg = string.format("Gantry feed starved at Chevron %d (%d/%d working).", next_c, working, MIN_REQUIRED_GANTRIES)
-                end
-                ap.last_error = err_msg
-                gantry.set_aperture_power_load(id, 0)
-                close_wormhole(ap, false, "standby", nil, true)
-                sync_dock_power(ap, id, false, deployed)
-                game.print({"", "[Subspace Aperture] Dial aborted — " .. err_msg .. " Returning to standby."})
-              end
-            end
-            update_ring_glows(ap, tick)
+          elseif not stab_ok then
+            ap.last_error = string.format("Priming aborted — need %d+ Tensor Stabilization Controllers (%d/%d).", MIN_REQUIRED_GANTRIES, st.stabilized or 0, MIN_REQUIRED_GANTRIES)
+            ap.state = "standby"
+            sync_dock_power(ap, id, false, deployed)
           else
-            ap.stall_start_tick = nil
-            ap.stall_warned = false
+            sync_dock_power(ap, id, true, deployed)
+            if working >= MIN_REQUIRED_GANTRIES then
+              start_dialing(ap, tick)
+              set_aperture_power(ap, id, CHEVRON_POWER_GW[1] * pmult * 1e9)
+              game.print({"", string.format(
+                "[Subspace Aperture] %d/%d+ Gantry Docks online (%.0f%% GW load). Initiating chevron lock sequence...",
+                working, MIN_REQUIRED_GANTRIES, pmult * 100
+              )})
+            elseif (tick - (ap.prime_start_tick or tick)) >= PRIME_TIMEOUT_TICKS then
+              ap.last_error = string.format("Priming failed — only %d/%d docks working (check fluids/cells/power).", working, MIN_REQUIRED_GANTRIES)
+              ap.state = "standby"
+              sync_dock_power(ap, id, false, deployed)
+              game.print({"", "[Subspace Aperture] " .. ap.last_error})
+            end
+          end
 
-            if tick >= (ap.next_lock_tick or 0) then
-              ap.locked_chevrons = (ap.locked_chevrons or 0) + 1
-              ap.chevron_lock_ticks = ap.chevron_lock_ticks or {}
-              ap.chevron_lock_ticks[ap.locked_chevrons] = tick
+        elseif state == "dialing" then
+          if built < 24 then
+            force_zero_aperture_power(ap, id)
+            ap.last_error = "Ring incomplete."
+            close_wormhole(ap, false, "building", nil, true)
+            sync_dock_power(ap, id, false, deployed)
+          elseif deployed < MIN_REQUIRED_GANTRIES then
+            force_zero_aperture_power(ap, id)
+            ap.last_error = string.format("Dial aborted — fewer than %d docks linked.", MIN_REQUIRED_GANTRIES)
+            close_wormhole(ap, false, "standby", nil, true)
+            sync_dock_power(ap, id, false, deployed)
+            game.print({"", "[Subspace Aperture] " .. ap.last_error})
+          else
+            sync_dock_power(ap, id, true, deployed)
 
-              local chev_idx = CHEVRON_INDICES[ap.locked_chevrons]
-              local chev_ent = ap.slices[chev_idx]
-              if chev_ent and chev_ent.valid then
-                play_sound(chev_ent.surface, "subspace-aperture-chevron-lock", chev_ent.position, 1.0)
-                play_sound(chev_ent.surface, "field-projector-impact-sound", chev_ent.position, 1.0)
-                spawn_chevron_thump(ap, chev_ent, tick)
-              end
+            local next_c    = clamp((ap.locked_chevrons or 0) + 1, 1, 8)
+            local target_gw = CHEVRON_POWER_GW[next_c] * pmult
+            set_aperture_power(ap, id, target_gw * 1e9)
 
-              if ap.locked_chevrons >= 8 then
-                begin_opening(ap, tick)
-                gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[8] * pmult * 1e9)
+            if working < MIN_REQUIRED_GANTRIES or (st.power_ok == false) or (not stab_ok) then
+              ap.charge_start_tick = (ap.charge_start_tick or tick) + dt
+              ap.next_lock_tick    = (ap.next_lock_tick or (tick + CHARGE_DURATION_TICKS)) + dt
+
+              if not ap.stall_start_tick then
+                ap.stall_start_tick = tick
               else
-                ap.charge_start_tick = tick + LOCK_PAUSE_TICKS
-                ap.next_lock_tick = ap.charge_start_tick + CHARGE_DURATION_TICKS
-                gantry.set_aperture_power_load(id, CHEVRON_POWER_GW[ap.locked_chevrons + 1] * pmult * 1e9)
+                local stall_elapsed = tick - ap.stall_start_tick
+                if not ap.stall_warned and stall_elapsed >= BROWNOUT_WARN_TICKS then
+                  ap.stall_warned = true
+                  if not stab_ok then
+                    game.print({"", string.format(
+                      "[Subspace Aperture] Tensor Stabilization lock lost (%d/%d controllers). Chevron %d lock stalled...",
+                      st.stabilized or 0, MIN_REQUIRED_GANTRIES, next_c
+                    )})
+                  elseif st.power_ok == false then
+                    game.print({"", string.format(
+                      "[Subspace Aperture] Grid brownout at %.2f GW (%.0f%% buffer). Chevron %d lock stalled...",
+                      target_gw, (st.power_ratio or 0) * 100, next_c
+                    )})
+                  else
+                    game.print({"", string.format(
+                      "[Subspace Aperture] Gantry feed insufficient (%d/%d working). Chevron %d lock stalled...",
+                      working, MIN_REQUIRED_GANTRIES, next_c
+                    )})
+                  end
+                end
+                if stall_elapsed >= DIAL_STALL_ABORT_TICKS then
+                  local err_msg
+                  if not stab_ok then
+                    err_msg = string.format("Tensor lock lost at Chevron %d (%d/%d controllers).", next_c, st.stabilized or 0, MIN_REQUIRED_GANTRIES)
+                  elseif st.power_ok == false then
+                    err_msg = string.format("Brownout at Chevron %d (%.2f GW, %.0f%% buffer).", next_c, target_gw, (st.power_ratio or 0) * 100)
+                  else
+                    err_msg = string.format("Gantry feed starved at Chevron %d (%d/%d working).", next_c, working, MIN_REQUIRED_GANTRIES)
+                  end
+                  ap.last_error = err_msg
+                  force_zero_aperture_power(ap, id)
+                  close_wormhole(ap, false, "standby", nil, true)
+                  sync_dock_power(ap, id, false, deployed)
+                  game.print({"", "[Subspace Aperture] Dial aborted — " .. err_msg .. " Returning to standby."})
+                end
               end
-            end
-            update_ring_glows(ap, tick)
-          end
-        end
+              update_ring_glows(ap, tick)
+            else
+              ap.stall_start_tick = nil
+              ap.stall_warned = false
 
-      elseif ap.state == "opening" then
-        if built < 24 then
-          gantry.set_aperture_power_load(id, 0)
-          ap.last_error = "Ring incomplete."
-          close_wormhole(ap, true, "building")
-          sync_dock_power(ap, id, false, deployed)
-        else
-          sync_dock_power(ap, id, true, deployed)
-          local target_gw = (ap.tear_played and IGNITION_POWER_GW or CHEVRON_POWER_GW[8]) * pmult
-          gantry.set_aperture_power_load(id, target_gw * 1e9)
-          if check_open_power_health(ap, id, st, tick, true) then
-            update_opening(ap, id, tick, pmult)
-            update_ring_glows(ap, tick)
-          end
-        end
+              if tick >= (ap.next_lock_tick or 0) then
+                ap.locked_chevrons = (ap.locked_chevrons or 0) + 1
+                ap.chevron_lock_ticks = ap.chevron_lock_ticks or {}
+                ap.chevron_lock_ticks[ap.locked_chevrons] = tick
 
-      elseif ap.state == "open" then
-        if built < 24 then
-          gantry.set_aperture_power_load(id, 0)
-          ap.last_error = "Ring incomplete."
-          close_wormhole(ap, true, "building")
-          sync_dock_power(ap, id, false, deployed)
-        else
-          sync_dock_power(ap, id, true, deployed)
-          gantry.set_aperture_power_load(id, OPEN_POWER_GW * pmult * 1e9)
-          if check_open_power_health(ap, id, st, tick, false) then
-            if ap.gateway_sprite and ap.gateway_sprite.valid then
-              ap.gateway_sprite.visible = true
-              ap.gateway_sprite.x_scale = 1.0
-              ap.gateway_sprite.y_scale = 1.0
+                local chev_idx = CHEVRON_INDICES[ap.locked_chevrons]
+                local chev_ent = ap.slices[chev_idx]
+                if chev_ent and chev_ent.valid then
+                  play_sound(chev_ent.surface, "subspace-aperture-chevron-lock", chev_ent.position, 1.0)
+                  play_sound(chev_ent.surface, "field-projector-impact-sound", chev_ent.position, 1.0)
+                  spawn_chevron_thump(ap, chev_ent, tick)
+                end
+
+                if ap.locked_chevrons >= 8 then
+                  begin_opening(ap, tick)
+                  set_aperture_power(ap, id, CHEVRON_POWER_GW[8] * pmult * 1e9)
+                else
+                  ap.charge_start_tick = tick + LOCK_PAUSE_TICKS
+                  ap.next_lock_tick = ap.charge_start_tick + CHARGE_DURATION_TICKS
+                  set_aperture_power(ap, id, CHEVRON_POWER_GW[ap.locked_chevrons + 1] * pmult * 1e9)
+                end
+              end
+              update_ring_glows(ap, tick)
             end
-            if not ap.hum_start_tick and not (ap.hum_entity and ap.hum_entity.valid) then
-              spawn_ambient_hum(ap)
+          end
+
+        elseif state == "opening" then
+          if built < 24 then
+            force_zero_aperture_power(ap, id)
+            ap.last_error = "Ring incomplete."
+            close_wormhole(ap, true, "building")
+            sync_dock_power(ap, id, false, deployed)
+          else
+            sync_dock_power(ap, id, true, deployed)
+            local target_gw = (ap.tear_played and IGNITION_POWER_GW or CHEVRON_POWER_GW[8]) * pmult
+            set_aperture_power(ap, id, target_gw * 1e9)
+            if check_open_power_health(ap, id, st, tick, true) then
+              update_opening(ap, id, tick, pmult)
+              update_ring_glows(ap, tick)
             end
-            local destabilizing = ap.brownout_start_tick and ((tick - ap.brownout_start_tick) >= BROWNOUT_WARN_TICKS)
-            update_idle_whirlpool(ap, tick, dt, destabilizing)
-            update_lensing_arcs(ap, tick, destabilizing)
-            update_ring_glows(ap, tick)
+          end
+
+        elseif state == "open" then
+          if built < 24 then
+            force_zero_aperture_power(ap, id)
+            ap.last_error = "Ring incomplete."
+            close_wormhole(ap, true, "building")
+            sync_dock_power(ap, id, false, deployed)
+          else
+            sync_dock_power(ap, id, true, deployed)
+            set_aperture_power(ap, id, OPEN_POWER_GW * pmult * 1e9)
+            if check_open_power_health(ap, id, st, tick, false) then
+              if ap.gateway_sprite and ap.gateway_sprite.valid then
+                ap.gateway_sprite.visible = true
+                ap.gateway_sprite.x_scale = 1.0
+                ap.gateway_sprite.y_scale = 1.0
+              end
+              if not ap.hum_start_tick and not (ap.hum_entity and ap.hum_entity.valid) then
+                spawn_ambient_hum(ap)
+              end
+              local destabilizing = ap.brownout_start_tick and ((tick - ap.brownout_start_tick) >= BROWNOUT_WARN_TICKS)
+              update_idle_whirlpool(ap, tick, dt, destabilizing)
+              update_lensing_arcs(ap, tick, destabilizing)
+              update_ring_glows(ap, tick)
+            end
           end
         end
       end
@@ -1483,10 +1545,18 @@ function M.on_configuration_changed()
   for _, ap in pairs(storage.apertures) do
     ap.docks_active = nil
     ap.last_deployed_count = -1
+    ap.power_zeroed = false
     if ap.state == "building" and count_built_slices(ap) == 24 then
       ap.state = "standby"
     elseif ap.state == "closed" then
       ap.state = "standby"
+    end
+  end
+  storage.aperture_open_dock_guis = {}
+  for _, player in pairs(game.connected_players) do
+    if player.valid and player.opened_gui_type == defines.gui_type.entity
+      and player.opened and player.opened.valid and player.opened.name == DOCK_NAME then
+      storage.aperture_open_dock_guis[player.index] = true
     end
   end
   gantry.on_configuration_changed()
@@ -1538,7 +1608,7 @@ remote.add_interface("subspace_aperture", {
   reset_dial = function()
     ensure_storage()
     for id, ap in pairs(storage.apertures) do
-      gantry.set_aperture_power_load(id, 0)
+      force_zero_aperture_power(ap, id)
       clear_active_effects(ap)
       ap.locked_chevrons = 0
       ap.chevron_lock_ticks = {}

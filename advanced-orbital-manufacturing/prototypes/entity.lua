@@ -3,7 +3,8 @@ local hit_effects = require("__base__.prototypes.entity.hit-effects")
 local sounds = require("__base__.prototypes.entity.sounds")
 require("circuit-connector-sprites")
 
-local am3_fluid_box = data.raw["assembling-machine"]["assembling-machine-3"].fluid_boxes[1]
+local am3 = data.raw["assembling-machine"] and data.raw["assembling-machine"]["assembling-machine-3"]
+local am3_fluid_box = am3 and am3.fluid_boxes and am3.fluid_boxes[1] or nil
 local pipe_pic = am3_fluid_box and am3_fluid_box.pipe_picture or nil
 local pipe_cov = am3_fluid_box and am3_fluid_box.pipe_covers or nil
 
@@ -931,7 +932,7 @@ data:extend({
         secondary_draw_orders = { north = -1 }
       }
     },
-    fluid_boxes_off_when_no_fluid_recipe = false,
+    fluid_boxes_off_when_no_fluid_recipe = true,
 
     graphics_set = {
       animation = {

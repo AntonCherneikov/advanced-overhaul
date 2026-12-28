@@ -71,13 +71,29 @@ local TERMINUS_DISCOVERY_TECHS   = {
   "positron-spallation-physics",
   "unbihexium-processing",
   "antihydrogen-synthesis"
-}local TERMINUS_DAYTIME           = 0.67 -- Early-early AM (~0.62 darker pre-dawn, ~0.70 lighter dawn)
+}
+local TERMINUS_DAYTIME           = 0.67 -- Early-early AM (~0.62 darker pre-dawn, ~0.70 lighter dawn)
 local TERMINUS_SCAN_MIN_RADIUS   = 140
 local TERMINUS_SCAN_MAX_RADIUS   = 280
 local TERMINUS_SCAN_RADIUS_STEP  = 24
 local TERMINUS_SCAN_ANGLE_STEPS  = 16
 local TERMINUS_MIN_ISLAND_SPAN   = 72
 local TERMINUS_CHUNK_CHECK_RAD   = 2    -- 5x5 chunks (~160x160 tiles) requested async per candidate
+
+-- Dynamic on_tick Toggle Helpers (safe to call in on_load)
+local on_tick_handler
+
+local function has_on_tick_work()
+  if not storage then return false end
+  return (storage.pending_meteors ~= nil and #storage.pending_meteors > 0)
+      or (storage.falling_meteors ~= nil and #storage.falling_meteors > 0)
+      or (storage.pending_pod_deployments ~= nil and #storage.pending_pod_deployments > 0)
+end
+
+local function sync_on_tick()
+  local has_work = has_on_tick_work()
+  script.on_event(defines.events.on_tick, has_work and on_tick_handler or nil)
+end
 
 -- ==============================================================================
 -- 2. HELPER FUNCTIONS: SCORIA METEOR STORMS
@@ -122,6 +138,8 @@ local function spawn_meteor_wave(storm)
       spawn_tick = game.tick + random_delay
     })
   end
+
+  sync_on_tick()
 end
 
 local function trigger_meteor_storm(force, surface)
@@ -301,7 +319,7 @@ local function stamp_starter_pack_blueprint(platform, known_pack_name)
     inv.destroy()
     return
   end
-  
+
   local surface = platform.surface
   local force = platform.force
   local hub_pos = hub.position
@@ -898,7 +916,14 @@ end
 -- ==============================================================================
 -- 7. UNIFIED EVENT HANDLERS
 -- ==============================================================================
-script.on_init(ensure_all_storage)
+script.on_init(function()
+  ensure_all_storage()
+  sync_on_tick()
+end)
+
+script.on_load(function()
+  sync_on_tick()
+end)
 
 script.on_configuration_changed(function()
   ensure_all_storage()
@@ -912,6 +937,7 @@ script.on_configuration_changed(function()
   end
   update_all_surfaces_solar()
   update_all_power_receivers()
+  sync_on_tick()
 end)
 
 -- A. Check Regolith Mined on Scoria (Every 10 seconds)
@@ -1025,6 +1051,7 @@ script.on_nth_tick(20, function(event)
                   pack_quality = pack.quality,
                   force = force
                 })
+                sync_on_tick()
                 break
               end
             end
@@ -1115,8 +1142,8 @@ script.on_nth_tick(3600, function()
   end
 end)
 
--- E. Per-Tick Updates (Scoria Meteors & Orbital Starter Pack Pods)
-script.on_event(defines.events.on_tick, function(event)
+-- E. Per-Tick Updates (Dynamically toggled for Scoria Meteors & Orbital Starter Pack Pods)
+on_tick_handler = function(event)
   -- 1. Spawn pending Scoria meteors
   if storage.pending_meteors and #storage.pending_meteors > 0 then
     for i = #storage.pending_meteors, 1, -1 do
@@ -1225,7 +1252,11 @@ script.on_event(defines.events.on_tick, function(event)
       end
     end
   end
-end)
+
+  if not has_on_tick_work() then
+    sync_on_tick()
+  end
+end
 
 -- F. Unified Build Events (Advanced Cargo Bay & Dyson Energy Receiver)
 local build_events = {
@@ -1236,7 +1267,12 @@ local build_events = {
   defines.events.on_space_platform_built_entity
 }
 
-script.on_event(build_events, function(event)
+local build_event_filters = {
+  { filter = "name", name = "advanced-cargo-bay" },
+  { filter = "name", name = RECEIVER_ENTITY_NAME }
+}
+
+local function on_tracked_entity_built(event)
   local entity = event.entity or event.created_entity or event.destination
   if not (entity and entity.valid) then return end
 
@@ -1246,7 +1282,11 @@ script.on_event(build_events, function(event)
     update_surface_power_receivers(entity.surface)
     update_all_dyson_bonus_guis()
   end
-end)
+end
+
+for _, event_id in ipairs(build_events) do
+  script.on_event(event_id, on_tracked_entity_built, build_event_filters)
+end
 
 -- G. Unified Destroy Events (Terminus Wreck, Advanced Cargo Bay, Dyson Receiver & Scoria Meteors)
 local destroy_events = {
@@ -1257,7 +1297,17 @@ local destroy_events = {
   defines.events.on_space_platform_mined_entity
 }
 
-script.on_event(destroy_events, function(event)
+local destroy_event_filters = {
+  { filter = "name", name = WRECK_ENTITY_NAME },
+  { filter = "name", name = "advanced-cargo-bay" },
+  { filter = "name", name = "advanced-cargo-bay-proxy" },
+  { filter = "name", name = RECEIVER_ENTITY_NAME },
+  { filter = "name", name = "small-metallic-asteroid" },
+  { filter = "name", name = "small-carbonic-asteroid" },
+  { filter = "name", name = "small-oxide-asteroid" }
+}
+
+local function on_tracked_entity_destroyed(event)
   local entity = event.entity
   if not (entity and entity.valid) then return end
 
@@ -1297,7 +1347,11 @@ script.on_event(destroy_events, function(event)
       end
     end
   end
-end)
+end
+
+for _, event_id in ipairs(destroy_events) do
+  script.on_event(event_id, on_tracked_entity_destroyed, destroy_event_filters)
+end
 
 -- H. Space Platform State Change Event (Stamps Starter Pack Blueprint & Updates Orbiting Receivers)
 script.on_event(defines.events.on_space_platform_changed_state, function(event)
@@ -1403,7 +1457,7 @@ script.on_event(defines.events.on_surface_created, function(event)
   if surface.name == "terminus" then
     apply_terminus_lighting(surface)
 
-	surface.dawn    = 0.95  -- Brief twilight peak before dusk starts again
+    surface.dawn    = 0.95  -- Brief twilight peak before dusk starts again
     surface.morning = 0.88  -- Full darkness ends
     surface.dusk    = 0.05  -- Sun starts setting almost immediately after noon
     surface.evening = 0.12  -- Full darkness reached (all lamps ON)

@@ -341,6 +341,7 @@ local function destroy_boom_visuals(entry)
   end
 
   entry.visuals = nil
+  entry.last_static_glow = nil
 end
 
 local function spawn_idle_yoke(entry)
@@ -500,6 +501,7 @@ local function build_boom_visuals(entry, instant)
     clamp = clamp_obj,
     truss_segs = segs
   }
+  entry.last_static_glow = nil
 
   if instant then
     entry.deployed = true
@@ -529,6 +531,7 @@ local function unlink_dock(entry, show_msg)
   entry.boom = nil
   entry.deployed = false
   entry.dock_load_gw = 0
+  entry.last_static_glow = nil
   thermal.set_heat_mw(entry.id, 0)
 
   destroy_boom_visuals(entry)
@@ -627,6 +630,11 @@ end
 -- ===========================================================================
 -- PUBLIC LIFECYCLE HOOKS
 -- ===========================================================================
+function G.has_docks()
+  local g = storage and storage.aperture_gantries
+  return g ~= nil and g.docks ~= nil and next(g.docks) ~= nil
+end
+
 function G.register_dock(entity, instant)
   if not (entity and entity.valid and entity.name == DOCK_NAME) then return end
   local g = ensure_storage()
@@ -649,7 +657,8 @@ function G.register_dock(entity, instant)
     dock_load_gw      = 0,
     deployed          = false,
     deploy_start_tick = 0,
-    gated_active      = not CONFIG.standby_until_gated
+    gated_active      = not CONFIG.standby_until_gated,
+    last_static_glow  = nil
   }
 
   g.docks[id] = entry
@@ -684,8 +693,6 @@ function G.on_built(entity)
         end
       end
     end
-  elseif thermal.is_managed(entity.name) then
-    thermal.on_built(entity)
   end
 end
 
@@ -708,17 +715,15 @@ function G.on_removed(entity)
         unlink_dock(entry, true)
       end
     end
-  elseif thermal.is_managed(entity.name) then
-    thermal.on_removed(entity)
   end
 end
 
-function G.on_rotated(entity)
-  thermal.on_rotated(entity)
+function G.on_rotated(_entity)
+  -- thermal.on_rotated is dispatched directly by scripts/force-projector.lua
 end
 
-function G.on_flipped(entity)
-  thermal.on_flipped(entity)
+function G.on_flipped(_entity)
+  -- thermal.on_flipped is dispatched directly by scripts/force-projector.lua
 end
 
 function G.scan_all()
@@ -733,6 +738,7 @@ function G.scan_all()
       thermal.detach(id)
       g.docks[id] = nil
     else
+      entry.last_static_glow = nil
       thermal.attach(entry.dock)
       thermal.set_heat_mw(id, (entry.dock_load_gw or 0) * HEAT_MW_PER_GW)
     end
@@ -744,34 +750,28 @@ function G.scan_all()
       G.register_dock(dock, true)
     end
   end
-
-  thermal.scan_all()
 end
 
 function G.on_init()
   ensure_storage()
-  thermal.on_init()
   G.scan_all()
 end
 
 function G.on_configuration_changed()
   ensure_storage()
-  thermal.on_configuration_changed()
   G.scan_all()
 end
 
 -- ===========================================================================
--- PER-TICK ANIMATION, SHARED THERMAL STEP & TRUSS STATUS SYNC
+-- PER-TICK ANIMATION & TRUSS STATUS SYNC (Thermal runs in force-projector.lua)
 -- ===========================================================================
 function G.on_tick(event)
-  thermal.on_tick(event)
-
   local g = storage.aperture_gantries
   if not g then return end
   local tick = event.tick
 
   -- 1. Active telescoping booms (zero cost when idle)
-  if next(g.deploying) ~= nil then
+  if g.deploying and next(g.deploying) ~= nil then
     for id in pairs(g.deploying) do
       local entry = g.docks[id]
       if not (entry and entry.dock and entry.dock.valid and entry.chevron and entry.chevron.valid) then
@@ -781,6 +781,7 @@ function G.on_tick(event)
         if progress >= 1.0 then
           update_boom_geometry(entry, 1.0)
           entry.deployed = true
+          entry.last_static_glow = nil
           g.deploying[id] = nil
           set_dock_enabled(entry.dock, entry.gated_active)
           play_sound_safe(entry.dock.surface, "subspace-aperture-chevron-lock", entry.chevron.position, 0.85)
@@ -794,6 +795,8 @@ function G.on_tick(event)
   -- 2. Per-dock live truss glow feedback (~5x/sec)
   if tick >= (g.next_poll_tick or 0) then
     g.next_poll_tick = tick + CONFIG.status_poll_interval
+    if not (g.docks and next(g.docks) ~= nil) then return end
+
     local pulse = 0.82 + 0.18 * math.sin(tick * 0.08)
     local blink = ((math.floor(tick / 15) % 2) == 0)
 
@@ -805,28 +808,37 @@ function G.on_tick(event)
         destroy_power_sink(entry)
         thermal.detach(id)
         g.docks[id] = nil
-      else
+      elseif entry.chevron and not entry.chevron.valid then
+        unlink_dock(entry, true)
+      elseif entry.deployed then
         local temp = thermal.get_temperature(id, DOCK_THERMAL_PROFILE.ambient_temp)
 
-        if entry.chevron and not entry.chevron.valid then
-          unlink_dock(entry, true)
-        elseif entry.deployed then
+        if temp >= DOCK_THERMAL_PROFILE.damage_temp then
+          local k = blink and 1.0 or 0.25
+          entry.last_static_glow = nil
+          set_truss_glow_tint(entry, { r = 1.0 * k, g = 0.18 * k, b = 0.06 * k, a = 1 })
+        elseif temp >= DOCK_THERMAL_PROFILE.warn_temp then
+          entry.last_static_glow = nil
+          set_truss_glow_tint(entry, { r = 1.0 * pulse, g = 0.45 * pulse, b = 0.08 * pulse, a = 1 })
+        elseif is_dock_circuit_disabled(dock) then
+          if entry.last_static_glow ~= "circuit" then
+            entry.last_static_glow = "circuit"
+            set_truss_glow_tint(entry, { r = 0.65, g = 0.12, b = 0.10, a = 1 })
+          end
+        elseif not is_dock_enabled(dock) then
+          if entry.last_static_glow ~= "standby" then
+            entry.last_static_glow = "standby"
+            set_truss_glow_tint(entry, { r = 0.14, g = 0.22, b = 0.26, a = 1 })
+          end
+        else
+          entry.last_static_glow = nil
           local sink = entry.power_sink
           local sink_brownout = sink and sink.valid and sink.power_usage > 0
             and sink.electric_buffer_size > 0
             and (sink.energy / sink.electric_buffer_size) < 0.75
           local has_ctrl = (get_dock_controller_info(dock) ~= nil)
 
-          if temp >= DOCK_THERMAL_PROFILE.damage_temp then
-            local k = blink and 1.0 or 0.25
-            set_truss_glow_tint(entry, { r = 1.0 * k, g = 0.18 * k, b = 0.06 * k, a = 1 })
-          elseif temp >= DOCK_THERMAL_PROFILE.warn_temp then
-            set_truss_glow_tint(entry, { r = 1.0 * pulse, g = 0.45 * pulse, b = 0.08 * pulse, a = 1 })
-          elseif is_dock_circuit_disabled(dock) then
-            set_truss_glow_tint(entry, { r = 0.65, g = 0.12, b = 0.10, a = 1 })
-          elseif not is_dock_enabled(dock) then
-            set_truss_glow_tint(entry, { r = 0.14, g = 0.22, b = 0.26, a = 1 })
-          elseif dock.status == defines.entity_status.working and not sink_brownout and has_ctrl then
+          if dock.status == defines.entity_status.working and not sink_brownout and has_ctrl then
             set_truss_glow_tint(entry, { r = 0.35 * pulse, g = 0.90 * pulse, b = 1.0 * pulse, a = 1 })
           else
             local k = blink and 0.95 or 0.30

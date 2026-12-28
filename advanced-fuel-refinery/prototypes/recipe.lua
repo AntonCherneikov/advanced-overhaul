@@ -314,7 +314,7 @@ data:extend({
   {
     type = "recipe",
     name = "metallic-hydrogen-propellant-canister",
-    category = "fuel-refining",
+    categories = {"fuel-refining"}, 
     enabled = false,
     energy_required = 50,
     ingredients = {
@@ -332,7 +332,7 @@ data:extend({
   {
     type = "recipe",
     name = "empty-metallic-hydrogen-propellant-canister",
-    category = "fuel-refining",
+    categories = {"fuel-refining"}, 
     enabled = false,
     energy_required = 5,
     ingredients = {

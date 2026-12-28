@@ -10,8 +10,9 @@ local A = {}
 
 local ENTITY_NAME            = "compute-array"
 local AI_FACTION_FORCE       = "aom_ai_faction"
-local POLL_INTERVAL          = 30 -- 0.5s check cadence (matches thermal-shunt.lua)
-local POLLS_PER_HR           = 3600 / (POLL_INTERVAL / 60) -- 7,200 polls/hr at 30-tick cadence
+local POLL_INTERVAL          = 120 -- 2.0s check cadence (4x lighter Lua polling)
+local BASE_DRIFT_POLL_SEC    = 0.5 -- Original 30-tick sqrt calibration reference
+local POLLS_PER_HR           = 3600 / (POLL_INTERVAL / 60) -- 1,800 polls/hr at 120-tick cadence
 
 local ENFORCE_AGENT_GATING   = true
 local SILENCE_DRIFT_MESSAGES = true -- Mute [Orbital Telemetry] chat prints; bot traffic is the clue
@@ -286,7 +287,7 @@ local function evaluate_milestones(force_index, rec, tick, bypass_dwell)
   end
 end
 
-local function apply_poll_batch(force_index, batch, tick)
+local function apply_poll_batch(force_index, batch, tick, dt_sec)
   local raw_total = batch.total
   if raw_total <= 0 then return end
 
@@ -295,7 +296,9 @@ local function apply_poll_batch(force_index, batch, tick)
     rec.stage_changed_tick = tick
   end
 
-  local effective = compress_poll_drift(raw_total)
+  -- Preserve the original 0.5s (30-tick) sqrt calibration under 120-tick polling
+  local sub_polls = math.max(1.0, (dt_sec or (POLL_INTERVAL / 60)) / BASE_DRIFT_POLL_SEC)
+  local effective = compress_poll_drift(raw_total / sub_polls) * sub_polls
   local scale = effective / raw_total
 
   rec.last_raw_poll       = raw_total
@@ -331,6 +334,10 @@ end
 -- ===========================================================================
 local function register_array(entity)
   if not (entity and entity.valid and entity.name == ENTITY_NAME) then return nil end
+  if entity.force and entity.force.valid and entity.force.name == AI_FACTION_FORCE then
+    return nil
+  end
+
   local s = ensure_storage()
   local id = entity.unit_number
   local state = s.arrays[id]
@@ -371,10 +378,10 @@ local function step_array(s, id, state, poll_batches)
     return
   end
 
-  -- Ignore the rogue faction's own Compute Arrays (no gating overlays or self-drift)
+  -- Prune any rogue faction Compute Arrays (never track or poll them)
   if entity.force and entity.force.valid and entity.force.name == AI_FACTION_FORCE then
     clear_overlay(state)
-    state.last_products_finished = entity.products_finished or state.last_products_finished
+    s.arrays[id] = nil
     return
   end
 
@@ -474,7 +481,9 @@ function A.scan_all()
   local s = ensure_storage()
 
   for id, state in pairs(s.arrays) do
-    if not (state.entity and state.entity.valid) then
+    local ent = state.entity
+    if not (ent and ent.valid)
+       or (ent.force and ent.force.valid and ent.force.name == AI_FACTION_FORCE) then
       clear_overlay(state)
       s.arrays[id] = nil
     end
@@ -521,9 +530,13 @@ function A.on_tick(event)
   local tick = event.tick
   if tick < (s.next_tick or 0) then return end
 
-  local last = s.last_tick or tick
-  local dt_sec = math.max(0, math.min(2.0, (tick - last) / 60))
-  if dt_sec == 0 then dt_sec = POLL_INTERVAL / 60 end
+  local last = s.last_tick
+  local dt_sec
+  if last and last > 0 and tick > last then
+    dt_sec = math.max(0, math.min(5.0, (tick - last) / 60))
+  else
+    dt_sec = POLL_INTERVAL / 60
+  end
   s.last_tick = tick
   s.next_tick = tick + POLL_INTERVAL
 
@@ -537,7 +550,7 @@ function A.on_tick(event)
 
   -- Apply diminishing-returns curve once per active force
   for force_index, batch in pairs(poll_batches) do
-    apply_poll_batch(force_index, batch, tick)
+    apply_poll_batch(force_index, batch, tick, dt_sec)
   end
 
   -- Zero live rates for idle forces and allow dwell timers to finish if threshold already met

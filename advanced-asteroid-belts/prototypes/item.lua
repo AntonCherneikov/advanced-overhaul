@@ -308,6 +308,16 @@ data:extend({
   },
   {
     type = "item",
+    name = "clathrate-volatile-ice",
+    icon = "__advanced-asteroid-belts__/graphics/icons/clathrate-volatile.png",
+    icon_size = 256,
+    subgroup = "raw-material",
+    order = "c[clathrate]-b[volatiles]",
+    stack_size = 200,
+    weight = 0.5 * kg,
+  },
+  {
+    type = "item",
     name = "regolith",
     icon = "__advanced-asteroid-belts__/graphics/icons/regolith.png",
     icon_size = 256,

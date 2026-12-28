@@ -1,5 +1,5 @@
 -- scripts/ai-faction-stage2_5-blueprints.lua
--- Stage 2.5 Fusion Power & Silicon Carbide Processing blueprint registry,
+-- Stage 2.5 Fusion Power, Silicon Carbide & Clathrate Plastics blueprint registry,
 -- power-budget estimator, and cluster planners for aom_ai_faction.
 -- NOTE: Filename uses an underscore (stage2_5) because Lua's require() treats '.' as a folder separator.
 
@@ -24,10 +24,13 @@ B25.TILE_POWER_MW = {
   silicon_carbide_casting     = 100,
   silicon_casting             = 100,
   ion_implanted_silicon_chips = 80,
+  volatile_fractionation      = 80,
+  methane_to_plastic          = 80,
   hallucination_scrubbing     = 60,
   cybernetics_array           = 60,
   robotics_array              = 60,
   crushing_array              = 60,
+  clathrate_crushing          = 60,
   drone_wing                  = 40,
   mining_array                = 30,
   water_extractor             = 20,
@@ -46,7 +49,7 @@ B25.ION_BEAM_TILE_KEYS = {
   ion_implanted_silicon_chips = true
 }
 
--- Tiles carrying water pipes on N/S edges that should not abut plasma or molten N/S edges
+-- Tiles carrying water pipes on N/S edges that should not abut plasma, molten, or methane N/S edges
 B25.NS_WATER_TILE_KEYS = {
   water_extractor          = true,
   compute_array            = true,
@@ -56,18 +59,36 @@ B25.NS_WATER_TILE_KEYS = {
   silicon_chip_manufactory = true
 }
 
--- Molten regolith silicon-carbide-pipe tiles that MUST NEVER touch any water tile
+-- Molten regolith silicon-carbide-pipe tiles that MUST NEVER touch any water, steam, or methane tile
 B25.MOLTEN_REGOLITH_TILE_KEYS = {
   smelting_array              = true,
   foundry_regolith_separation = true
 }
 
--- Any tile that carries water on any edge (for strict molten-tile exclusion checks)
+-- Any tile that carries water on any edge (for strict molten-tile & ion-beam exclusion checks)
 B25.WATER_CARRYING_TILE_KEYS = {
   water_extractor          = true,
   compute_array            = true,
   dataset_array            = true,
-  silicon_chip_manufactory = true
+  silicon_chip_manufactory = true,
+  methane_to_plastic       = true
+}
+
+-- Tiles carrying methane on N/S edges (must not abut plasma, molten, ion-beam, or N/S water)
+B25.METHANE_TILE_KEYS = {
+  volatile_fractionation = true,
+  methane_to_plastic     = true
+}
+
+-- Tiles carrying steam on E/W edges (must not abut plasma, molten, ion-beam, He3, or E/W water)
+B25.EW_STEAM_TILE_KEYS = {
+  volatile_fractionation = true
+}
+
+-- Tiles carrying water on E/W edges
+B25.EW_WATER_TILE_KEYS = {
+  water_extractor    = true,
+  methane_to_plastic = true
 }
 
 -- ===========================================================================
@@ -119,10 +140,10 @@ B25.MODULES = {
   },
 
   -- -------------------------------------------------------------------------
-  -- SILICON CARBIDE & SILICON CHIP PROCESSING CHAIN
+  -- SILICON CARBIDE, CLATHRATE & PLASTICS PROCESSING CHAIN
   -- -------------------------------------------------------------------------
   crushing_array = {
-    label = "Crushing Array",
+    label = "Crushing Array Regolith",
     -- Bot-fed wildcard tile (no exterior fluid connections).
     bp = "0eNrdXNtuo0gQ/Zd+xqOupm9Ymi9ZjSLHIQlaGzxcoh1F/vdt7Izj2DDbfYCV4C1jQ9WpQ1Wf7mLK7+xx16SHMstrtn5n2bbIK7b+651V2Uu+2bWf5Zt9ytZsWzbVa1qyY8Sy/Cn9h63p+CNiaV5ndZaebzr949dD3uwf3ZVrim5vjtihqNz1Rd5adjZWNv6mIvbL/WWEcLafsjLdni+QEXN/Z4fWQJm+FLusfl2dLGX5C/v95cPPZuO+cRZYXpR7h/kY3SERgUj4ZEjiMCRkJ0MiA5HoyZCoQCRyMiQ6EMl0GWsCkUyXsTYMCZ8uY5MLksdm9/cqy6u0rLvx0NWq8k19RdQ+tfu1ikPG6da47LJNkG3uB1wgxinxAh5Dtq0fcAkZN17AFWRb+wHXkHHlBdxAtqUfcAsZj72AQ8VJfsUpoOIkr+IUUHGSX3EKqDi5V3EKqDi5X3EKqDi5V3GKz+LcuMve0tWhLN6yp7RcbV/Tqu7ywb+u511WP6uyTH82zo6nvXOWfNzz8Jzt3I1Ve2F1DuK8tf29543Y5Yovn15cnxXO+bxTtIhti/1hU27qwuFl308fNO3Gm7hL8Gx/KEoHoCz27T2b5i2r2PFHu8m+gHPfPTw2z88n/3XZpJ1MmEH88h5+Lcbvh9Isid9kCL8ndew6GHCQX7M0fmMaxK/u4VeA/KrF8RsP4lf28CtBfuPF8TtI36hH32JQ32hx+hYP0jfq0bcY1De+OH2LB+kb79E3CeobX5y+Sf8Th0n+0MdwC+4+K8sW7MlVhycBeaL7I8J/u/oUlcrxt3lJex/utSs+xcNdVZv8KfAJ/+H5dj5DiYQ7zV74/whXIYl03wjySFkNeTJIyhrIlQaCspAnhQSVQIkpZ5qYikPhxnMNF5IOAqRDQdJBiHSoGHLFgaAk4um+HecTlEIS86M7N8PE1FC4Zq7hGv9w7QLC9XkHaOxtR3Wkt8NJiHOyozrXPMi5Gtc5BTkX4zoXIc4vp+CRnAecJsz860sHnCb0AsL1+Q8fRk+znGgd4nzs5cQEOR95ObFBzkdeTpIQ5yMvJybglKDmX18m4JQgBzWYjIA8IacEEyAJcv4NJiORcGfbYDIKSSSkwWQ05AlpMBkDuQIaTMZCnpAGk0mgxJxrg8lyKNy5NpgsJB1Ig8lC0gE1mGwMuQIaTFYinqAGk1VIYs62wWQ1FO5ct3DWBLwtNfHtJm5Bb0utDX4bfc0Hdb+NtgnIL18avwkfwu9pw9lllTB+yS6OXzGIX9PDbwzyqxfHrxzEr+rhV4H8ysXxqwfxG/fwC+obLU7fkkH6Rj36loD6RovTt5M1nGDeI3DEQYXjdnkMD5I4bvoYDji2ifB5PwlZ9xv44woy7jnxxzVi3XPkjxvIuOfMH7eQdb+hP55Axj2n/gImRK+t+439BYyIXhv3nPsLmBG9tu43+EdQmXpO/hFBZUqec7lQmXrO/hFBZeo3/EcElann9B8RVKZ+439EXq8Cee/vQrTZPNabQRI8EAyfEgyFgbn9dYhxwYhAMHpKMHEgGDklGBkIZtIEVoFgJk1gHQaGj5bAbtea1Wm7k/38QZuIvbmN68mw0iJRUiguRKxdDR//BRUqdwU=",
     edges = {},
@@ -130,6 +151,51 @@ B25.MODULES = {
     attach_power_pole = true,
     can_flip_horizontal = true,
     can_flip_vertical   = true
+  },
+
+  clathrate_crushing = {
+    label = "Crushing Array Clathrate",
+    -- Bot-fed wildcard tile (no exterior fluid connections).
+    bp = "0eNrlXO1uozoQfRf/JpXH+DPSPsnVqkpT2qKbQBZCtFWVd1+Ttmm3gb32AVYK91dSAnPOTMcz/jjJC7vbNNmuyos9W76wfF0WNVv+88Lq/LFYbdprxWqbsSVbV039lFXsmLC8uM9+siUdvycsK/b5Ps9eHzr98XxbNNs7f+eSkq8PJ2xX1v7+smgtexsLrW5Uwp79OyOEt32fV9n69QaZMP8+350MbFb7p2q1zxYnU3nxyN4/vf3RrDYe1t9VlNXWkz4mF1REJBU+HZU0jgrZ6ajISCp6OioqkoqcjoqOpDJh2ppIKhOmrY2jwidMW3emctds/l3kRZ1V+25C6afqcqMuKG3zqiq9xX3VZB1AxCEk+opE4r+hCILigFMCQSKHOJVCUBZwSkJIBnFKQVAacEpDSApxykBQEnDKQkgp4hRUKAgoFAIqFIQUCgEVCgIKhYAKBUcKhYAKBQcKhYAKBUcKhfgoFFX2o8lqD7NYP/nXLjDxtVO9PXP7kG/8g3V7Y/2K/jrZfp+FJ+x8x29X37v1udk+Pd+3rx78oskmbF1udyv/cesP+3a60LRrAlI+tfPtrqw8k6rcts+smkNes+P3dv5/Zuk/u71rHh5ORE4R6QrJR0VbeVcO2WJXlYf8PjAw7XjpsmrAQPP5BtoOCfSp2XdZdVig3zr6HAOd8kGBNt2BTgkMtJ5voMWgQKueQKdgoOV8Ay0HBTrtCTTYDGm+zTAd1AyppxmmYDOk+TbDdFAz5D3NMAWbIZ9vM5SDmiHvaYYyYsVDf9jvaTfqLo0LyPjFyk122f5oLrWP/Oox6w8DTT4rPZT+bb7JFvk6Nkn+kCKd/zCJ+P22w3TNfiskly63u7oTVUPGTVCiGsi2DiNuIeMqiLiDMk1ee6YpDvmdXr3fUCugsFagoFZAQa1ApZBtHkZcIsYvN+o6iSsk06aa4/zFTNOQ3+bq/TbhfvM5+R10vsl/n/+Nd/rtYtDP22ljHXjzKHQ1MjpFoYuR0UUMOncjo4evEJSb0WjT4SsEZefkd4jMpS1Fk1QZrWPQR68yJgp97Cpjo9DHrjIuBn3sKmPCVwvKzGi0mfDVgtKDhEJGQEjI+b+JaBl6RptKRiJ+X/+mklFIaiEaKqMhJEQaYQwEBWiojIWQEA2VcVCGXv1mlOWQ31e/GWWh9oLIyyzUXiB5mU0hKEBeZiWCBMnLrEIy9Po3sayG/L76iZ+NOQNX6v+gvLPxZ+CfA9MjNrAODPR8xQaODwl0n/LOERboGSvvnBgU6B6xgUvBQM9XeefkoED3KO+cAgM9X+Wd04MC3aO8c2AznLHyzg1qhn3KOwc2wxkr74gP6oZ90jviYDucsfaO+KB+2Ce+Ix6xIJSx6jviErIepLkgriDjPJC6RqyTC6NuIOM2kLqFrJsw6g4yHiYmo4iv5H62HqQmo4gv4X42LgOpC8h6GkYdGqaByigiaJiGSaOIoGEaqI0igoZpmDiKCBqmPHCYEjRMedgwpaAjSdH76xxtNo92QkmCR7Lhk7KhODZff6NjZDYiko2elE0ayUZOykZGspk2i1Ukm2mzWMex4eNlsZ+95vusndF+/LxQwg5+AnuyrLRwSgrFhUi1H8rHXxAQDIA=",
+    edges = {},
+    power_buses = 1,
+    attach_power_pole = true,
+    can_flip_horizontal = true,
+    can_flip_vertical   = true
+  },
+
+  volatile_fractionation = {
+    label = "Volatile Fractionation Array",
+    -- Connects E/W for steam (from silicon_carbide_casting / silicon_casting E/W undergrounds);
+    -- outputs methane ONLY on N/S edges. Includes logistics storage for clathrate-volatile-ice.
+    bp = "0eNrlW+1uozgUfRf/hpHxJ1TafYr9N6oiQpzGGr7GQHeqKu++Jpk2zdQOxDezWrLqjzbUnPsRn+vrY3hF63JQrdF1jx5ekS6aukMPX19Rp5/qvByv1Xml0ANqdBkbtdW1Mi9oHyFdb9QP9JDsHyOk6l73Wh3vPHx4WdVDtVbGDojeEDpdxDv9tItbo7puMCoeLIZ5Mo39Hbe6VShCbdNZqKYeLVv4OGVfeIRe7F8y4V+4NbzRRhXHIWwffbJHbmePzbFHL9jz2aDvNgi2NhyoDISaZG5UDkNN3agChirdqBKGKtyoKQyVu1EzGCpzoyYYBks9sAkMlnhgCQw28cDC+JV4+JXACIY9BEs+MKxvTP6k4mKnut6FRs4na4SM+j7YsautLntlunFgd6w8x8L6VnEj9D7i7OpPw0WZ9zuT9yp+buyfulSxLsZ4vg95aZ21Q+rGVLa4R6hoqja3YxvrO/rjcGEYVwKLpqu2MdYZ01TjHfnwrDu0f7Q/rrhFUNx88XGHVCkyzfw0KJ108enM5sed3BF9CA6Ke/H0IdDmMLnQrCXEZZEEZXrxzCKnZfSskXeEjc/byPMGOEKVNmb0pjeDGlNSjF+NM6ityQ+35Yd738auPkXpcve0PK+H8lus604Zm9EJf8Wv/qbn/rosnVbsn1+vMv4pgf/D5BP4wpz44Kn932o9bLcHZw5ZcaVFBKaF3XdaZNC8PJaPqZmYhlAUOyj6u0gZsM2R2eSWjGIYrGdPRk/TaFvmFqrr8+LbBNa8RYSSAGg6DzpguyPT6WQwGKynT6UcBuvZodJT8VnrplLFLq91kZdxO1StE9K7AIy70qKpe9OUq7Xa5c96ZOArKrQpBt2vVJ2vS7V5W87eLttbNu8mttrYAnESxPqX9vjVD3qDTrUqN+umjje6+aE3alTIRi2tz8caRDDGv1SoP9HeGbqcO7XkSUPy7MhpgNjxEdazI6cZrGn7aOJT9UpdWhgGxeETw1hyszh8yhgjMM890hij10+SeeIpYwHIs2RSxgOQ6SxkAUuyhz1M3m56JLOmOYyuPqWL3Y6uPtWLwwiKPezhyfVTBss5qeazF3AxWWV5yIotJqssZwEuziqnnIMc9p4tCOA8E+fldDoOCYvDU1x5CoM9tiCXeo6q2ahVs101rTLHNnw8tOpVdfhszXzuNZ616YfDNufdtXFE/Je7i+AZLAZPFykwDNbTRYoEBuvpIgWBwXr4Lujt5rmH+4LBPPesBIJfX1J8JV8IkIu+ki9kgIuzSr6YL6lLfkfSssiC4l68tCxxUNxs8XEnQXEvXuCW84V9ye6I35IGxb18frOguJfPbx4U9/L5Leaq45JeOMAa9cDfJI/L+WcDkoLOrGR6xeGMpP+XMyuZBablvs+sUhw0L2edWaVJCCuxi5X/yrlyekWXcE/PZ6U0KO7FdwkpA27WyZUyd8qDEr345Tmd/wCgvKcnt1IZFPfyiRWikiaTUmCaBaVz8fTJQpRVPPkWQZaAYH1Sf0ZgsB7xL6MwWI+gnzEYrOexlYzDYH2vEggYrIdYmYTBejT2LIXBejT2LIPB+t4lwDCaeV8mwDCeed8mwMCXmUR24fzf+fxRguntTLqeprLbl7/thbH2fqUiIhFPI/Jor+pejYXy9DpahJ5tjT7cxwXJOCMcE0IFwfv9PwMsGac=",
+    edges = {
+      north = "methane",
+      south = "methane",
+      east  = "steam",
+      west  = "steam"
+    },
+    power_buses = 1,
+    attach_power_pole = true,
+    can_flip_horizontal = false,
+    can_flip_vertical   = false
+  },
+
+  methane_to_plastic = {
+    label = "Methane to Plastic Array",
+    -- Connects N/S to methane (volatile_fractionation) and E/W to a water_extractor edge.
+    -- Surplus water is vented internally; includes logistics storage for plastic-bar.
+    bp = "0eNrdnG1P4zgQx79LXrcrPz8g3Sc5IRRKgOjapuu06DjU734OLNcu62mccVjdIN5ASH72354Z22MnL9Xt+tDsQrvdV1cvVbvqtn119edL1bcP23o9XNvWm6a6qlaPzaZd1evlbl3Hm4+Lqt3eNX9XV/y4SNze77tQPzTL+Fh/frc4Xi+qZrtv923zVtLrH88328PmtgkRt0gjFtWu6+NT3XYoJZKWnPFvelE9x18tk990LCQ03w/x5pv7dr1vQj/c2Ter4aG3st6rvKj+u+Onqz9KjhL7fbta3tYhlvv9UK9jDeP1bRc2UeWiWnWbXR3qWMF49Y/XC4ehBSOi3ey6EGsQus3wRH14avvqeB1/hnb6IFbgxAqSYiVOLCcpVuHEMpJiNUas8Z6kWIMT60iKtTixlqRYhxNrSIr1OLGapFjOcGoVTbUcp5bmHIoLnFqakygucWppzqK4wqmlOY3ip3nU/boOzbLf16u/klrZx5XPXRvepA0OkWIbDFvksS2GzfPYDsNmeWw/nf0+ax1jC4Zhuzw2x7BtHltg2CaPLTFsncdWGLbKY2sMO88vhcGw8/xSWAw7zy/FlMkyox6ZxdlsOZb32D48Lneh6ftDbNVdu2sSsodAcR6jUxkRVoYVAJaXYTmAFWVYBmBlCfYtHqewqgzrAKwuw1oAa8qwBsDaMqwGsK4MqwCsL8MCXqZYGRbwMsXLsICXqfzlzDmNZlxVZzOCWOSy3fZNiPVKiXWjkUSdXL6Oop9iN4Tuqb1rAtyEbjSQKF1EBVxIGYTyxITFpdj5WbtzNlETOsWiD1tUCbX2wtImGs+mDWGozz4cmqElVoMXx27vNsu6XQ5evuvWz5smtP/Urw+933Tzi8BUTU/h7UcjXzIh+0mbAn27Hnb5lqs63EYjntY55kLnnNUw/u/m9nB//1qJoTGTmwYs3wPsqJdqjjGDxKro081AC5RuII5oOT062dGRWCtca/5+p9L5e0/nFSW6zzZh0DAXsiGpQUPbKdHJfNIu3v8nOjlkc+iv2RweYXlgeDH52zHnNJpOazDrBD2aOzCXVuOHqDY8hFjhu5wiRE6AMLJMB7DeMWo+HcC6wEwYIzT54wmmpJvAvIexc3VTYs6VNDdXpgPIiBg/nw5gSmYZytxo7jVbXtZNQHSzYr5uyopuVpbpAKKbVfPpAKKb1YVFqFMAzUovWEyEUaMDmrXz6QBSdtaV1Rzq5PyzNOc0mtMZx+bqpsRWasrcHC/pNHBAc2I+HUBS38mymgNDmFMIc6N6csvp+bopK7o5U9ZpQHRzdj4dQHRzrqzmQHRzHmVuNKObn5CUlJcyLD/nvVIl8SkJBvnV8y1eIJvja+ZbvETY4XuEG7O8CeOHJO/QekImW1w8+TZ/8tqbKUYvvvqOkLf5Ri8+BsQxo3cYO0iemvsEO/Ao4TpHOGds+g6RGE3hcsZxDfpbHIuzCacoBPlzw2zCaPHLy2aj9oM4VcFH92s500VYDWENoilSS4OMhplwzIL+2XSGWV2w0awPZ76MCyyGOGdlXA5xeRmXQVxRwoX9jMsyroO4qoxrIa4u4xqIa8q4UMDhtowLja/clXEhf+O+jAv5m2BlXMjfRP7LbJ78OXOe/fqF8xfeAFJJtESgRR5aIdA8D60RaJaHNpPRiZR1Gm0RaJeHdgi0zUN7BNpkoSVDoHUemiPQKg8tEOg8b5QSgc7zRqkQ6DxvlPknKRz5w+lc5n/qwTnqn6Lh0qLUUn2N2qHUEn2NWnqUWqJ+qxhCLdXzXlxxlFpHVK1AqbVE1UqUWkNUrUKpJfpJGqVRaol+kkYZlFqicyllUWqJzqWUQ6ml+kkaj1JLYS51Hf+7b4bLp6+CLqqnWI1XUdoIr5XQTAhpBDse/wUeFL2u",
+    edges = {
+      north = "methane",
+      south = "methane",
+      east  = "water",
+      west  = "water"
+    },
+    power_buses = 1,
+    attach_power_pole = true,
+    can_flip_horizontal = false,
+    can_flip_vertical   = false
   },
 
   smelting_array = {
@@ -173,14 +239,16 @@ B25.MODULES = {
 
   silicon_carbide_casting = {
     label = "Silicon Carbide Casting",
-    -- Connects N/S to water tiles; connects E/W to foundry_regolith_separation or casting tiles.
-    bp = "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",
+    -- Connects N/S to water tiles; connects E/W to foundry_regolith_separation (molten-silicon)
+    -- and volatile_fractionation (surplus steam undergrounds).
+    bp = "0eNrdnOtO40oMgN8lv9vVeO5BOk9yhFApAaLtbZMWHYT67idpYVu2MXHsYaVU/IE0/ZxxfJnxjHnL7he7YlOVq21285aV8/Wqzm7+fcvq8mk1W7TXVrNlkd1kj+vd6qF6zfaTrFw9FP9lN7C/nWTFaltuy+L4pcMfr3er3fK+qJobJh9frsv59Ll8ep5uqqKud1UxbWBF9VS10Omm3BTZJNus6wa1XrVCG/w02h9ukr02vwWtf7hG8ENZFfPjLXY/uZCnT/K262r2VEznz0W97UHDAV0Vv3bNvXeP5WJbVHV7Y32UdRzax5gn2e87Pl39PdBFq8PpfFbdlw/tqH7tZovmIZvPVutq2ah0ks3Xy82smjXP2Fz953Bh1+q/wZTLzbpqnqJaL9tvzHYvZZ3tb5ufjvGaZPoFR9GvTSfPUuQ5zvtUcbTv0yfTrwoU/YYv5GEyzGef7KBGGRW6qbmIerDvDiooGdYiWBBhDybchdUybECw0jiiv4jToLsk2nQSgWLpcAolH3nsSyrEP6mxDSnz9nFusvms3k4vI8Px87uLANH1PJ7xJnW/OQcZFjPnOFB7x3eyLKuqDYnbalek1V6ezHxUJE0sVDqBgeQhGui5D/50vzHmPs2JbdCbNrQRYTFH01aGRRxNOxEWyxvac4zp3VJHaUyBPmB1Fd4ThQFKfZFQuwMUZ0Kmeh3LKBkWcSwDyfRzmTE69WM0xwRH7HPGkAcc8mvwOWNZAx5xueGUne53i5/TclUXVfNsPQNWlBmW8Rw25DRfPKWDx8Ws8fh6O5v/7EET3Twy0LQpoMkZaE9CW0aUPZeCBG8LMiwSvK1mKMLQFGEYaNoa11oGmpZ7LcsRQV3CPy/SukSx/FJd+KXtlxQ44XTE1T4bWQMe7wzBCpftIQ7cD3CKruF4DRnaneS+P35RkYasUg65HWojZthI2xILOtazR2s+u7vfPT4epB9CSZceThlj1jz/S5N9qvVLo36SNg6zii4qo5ZwjkVW587KsEhV1zkZ1iNYL8MiUwcXZFhk6uCiDGsQbC7DIjsnXsmwSA3Mg8gbFELVvFjzPje4mljjDSfJjHmX0iZL47RtSs+JZKF3n9ILt1vPRWCeN2BOG74pG/9d2yAvh8MXK+1OI8gZZNouuGKQPYkMIsPFcmXQMiySK4Nh6MGQ9GCTedrl4jt2CXTpBCKuHTzHtWG8rh1YsSxttv+7A47JjOhyz6DTanORX2PHOyJnVun7j/kIt1TORSA+Ful7KOe08fpYJIdgP7RQHS0DTStUR8dA0wrV0YtsF8ugMciwSAaNkaEIWqE65sm8jZZCc5VOIHakDzjuPeIUmrPi2YhTaG6SGREtheZW5NhYCs2l80k39IRkPmB66a6hdJ2HIeUkd7Wl6zwOL9a53tJ1zplaut7SNSgl42InkhXIuB7jahkXPUZuZFzs4K2yMq7BuE7G1RjXy7iAcYPIKxSGjbygc201bFA5J92MuIgNoJKldOKRboAB8117DSfkADRrxDDiERv6eRn7xRk5wtEcOOuiGSALGGdzAMhLfDuwrg9nrTB0dKChAwPtaWjOxrLtn0hALuNiEwmtGKogFffhrFWFjtY0tGagaQ1hmuWooGhwlmcq2mlW0I4TVcecrAc0sAR7DUflQAfh9MQMPCsHesBxRHMVuZrTwhIIPcWcHpZAaCo2wHlDY/Z7o5N5Ae2oCRjOQl73bpaBsTIutjA2TsTFbdjLuKgNBxEX7Yw3UcZFW+Ol+y4wvDdepRNJmwud9W3g/d1n2G/vjrecMl1/1y5YI+NiVn3e60FS4Hc3yFuXzIZoHfJgfTqJxHrKkI6Rq+jyBcuJcqo/i9hcxEX9zSkZF/M3ByIumkWc5ljUmNcZjn562V9F1y444WFEnw9tlQfnkom8/EddiEifTqQligzJRBJ77MFFjvWOxl9vm0+3RXv59E/6JtlL8yiHgTmvc2e1U1obr9V+/z+yxDcF",
     edges = {
       north = "water",
       south = "water",
       east  = "molten-silicon",
       west  = "molten-silicon"
     },
+    ew_steam_export = true,
     power_buses = 2,
     attach_power_pole = true,
     can_flip_horizontal = false,
@@ -189,14 +257,16 @@ B25.MODULES = {
 
   silicon_casting = {
     label = "Silicon Casting",
-    -- Connects N/S to water tiles; chains E/W indefinitely off foundry_regolith_separation or casting tiles.
-    bp = "0eNrdnOtO60gMgN8lv9uj8dwHaZ9khVApAaLT20latAj13Teh20OBmcaxc1aaiD8Q0s/xxPa49sy8FferQ7mrq82+uHkrquV20xQ3f78VTfW0Way6a5vFuixuisftYfNQvxbHWVFtHsp/ihs43s6KcrOv9lV5+tD7H693m8P6vqzbG2bnDzfVcv5cPT3Pd3XZNIe6nLewsn6qO+h8V+3KYlbstk2L2m46oS1+DkL+MLPitf3VCf3DtJIfqrpcnu7Rx9k3gfJD4H5bL57K+fK5bPZ9bPXOrstfh/bmu8dqtS/rpruzOQk7KXfWelb8vuPT1f8k7w519ViVD/OmWnXD2Qr/dVis2sds/7nZ1ut2VGfFcrveLepF+5Tt1b/eLxy6V9ByqvVuW7ePUW/X3ScWh5eqKY637U9EY/Vb7uNq0Q5rs18sf17X1wb3dSxBRtCagrYotKG8JxtEvu/JjuYK1geMK7grApNC4LO/RbCeiVVxbGBhTxYdwYJgcm2CC0yuSHAlj/tuGjGu4pqfuBKJoy4OekSRCmPx8BFVznNVD1Z8xfouuiy7B7oplotmP48EidMNd99iReyJLOV1in6zdkxuyqz9sBG04fRi1lVddwFyXx/KkUcwjGZF5+mjL4UQ40n8HqmjriIBPR2G8NUPs5wNJSHOXaqemEWk4mCT7iY1D5vwNml42MQcIi3Bms6mmqc1ObzGfhr+43lB6nIYFC5GETK0DylJ11KCh024loKxxicya0THR0mCDWbtdUrhNXaT8DqlSRrLjDX+mKLuD6uf82rTlHX7cD0aA85lLLLAcIlGeqMbjLYBl6wpT0B7HJoSY11vjNWCh03EWA2EgTC4ypMkoHFfS7UioHFTpNYEZ7FBfod//kYVE2UIkcgGyDcSaUvSOOOKoXYUjXPOKDQ3q7UD2wU64IfYTqJdYARJ44xTGPMheNE+60s75dXbl6o1JpTmEJ/8DKWAYT+nMTGs4mBPKUwMq3lYn8AaHjaRrxjLwybyFeN4WJPAeh420WcxgYdNVMisYHjDKVeJUYEQVbJOR6wkaZxzA1ONNTkjG5iWErRMbwPTGqYeprcMbQfkqmYSk6x1JI1zDgDoMoC5UryI2n0YTI7ULqJLAgSB7FFk4PhqMhNwkodNZAJOEcbBoMZBjxVcIvUMHxNoxhOYiGaOEs3OZY0sfds5ksYZRzPnxzMjgbLbwPLs1DoXTyl16v5FT9x2ku7NGfyAhFJPImfwiqRxxl7msSsqL/XFNTy8GYzGNjy8JaBxDQ/vOO6aTBu852ETaYMPhIHANTyCGCvAIPOGAOMJTC3ppES0rPOGoEgaZxzRgh7PjFB5QzAs107lDYG5PLvzgWHLY8OAHFNNovUQPEnjnONBGF5sVb2tBxCUJFf19h5AAIebbD6AkDyuT3EVj5vcM6B53NTiamF4XJPiWh5Xp7iOx1Uprme4RbIHASIQ4kvWsy+AIKksclYZxpqpsavzAQYksnISCx0BFElllbPKmqSyzFnlAas75ZXVnbp3vRoAuoggB7ZLANxgNLJfAuAJaI9DUwqgsj95kYLHTSUvEghDgeqZgJQEtMahFQGN22woNcF5Iqs943BDCEZ55zJDti1NY0s4DNm3JCexwhPYG5dg4BJPkAO+FsA0UhnSpirEZnoFPG5qbhmydwqm4fpKjeUHyNVUoChVDdHbGgVleNxUlUBZDveKETseN2nEnsdNVeVIm4JE/4kQmtly8mH4iRAwnkhckna5kSh5oMEl9o+fCKEJRUvfv0UdtOZxU2atzaAR/B9OhNB2LCtCnggB2o0mEVtz0vhmiZ/GlnbQhEDnff9EYgSHm/Y4AzxuyuMoW0u8759IjCKYVN7fNgy+puensUUdDHNB6OU44La9gsHW9ry7cgRd/EQnR0BbHNqPNVDYIyLABII5ZuSBt+1/92V3+eNMyVnx0j7Lu2bGymC0NEJKZaU4Hv8FjmsiWw==",
+    -- Connects N/S to water tiles; connects E/W to foundry_regolith_separation (molten-silicon)
+    -- and volatile_fractionation (surplus steam undergrounds).
+    bp = "0eNrdnNtu2zwMgN/F18kg6uwCe5KhKNLUbY3lNDspVhR5919J1j/pYsYyqV3I6E3rOh9NhSeLkj6Kx8Wu2jT1alvcfRT1fL1qi7sfH0Vbv6xmi8O11WxZFXfF83q3emrei/2kqFdP1e/iDvb3k6JabettXZ0+dPzj/WG1Wz5WTbhh8vnhtp5PX+uX1+mmqdp211TTAKual+YAnW7qTVVMis26Daj16iA04KdefzOT4j385qT8ZoLgp7qp5qdb9H5yJU+e5W3Xzeylms5fq3bbg4Yjuql+7cK9D8/1Yls17eHG9iTrpNqnzpPi/zu+XP0jeLNr6ue6epq29eIwmEH2r91sEZ4y/HO1bpZhTCfFfL3czJpZeMhw9fvxwu7wBQROvdysm/AYzXp5+MRs91a3xf4+/HQorJINMJiYAdbp5OkYeYbyhQqf7xdqkw2wcDED7G7Iw2Sor17ZQfU8KnRTSxb1aOAdVBA8rEawwMIebbgLK3lYh2C5gUTeiNQguyTqdBIhxtLhHEs+M9lNKvi/qf4QU+aHx7kr5rN2O+0IDacbHq4iRNcDWcJXKfvt2fGwmD37gcN3+lKWddMcYuK22VWJh69MZkDCRxUXIp1AF+UjEuLTH/ztgFmmP0kJb9CbOaRiYTFXk5qHRVxNGhYWSx3SUqzpj6nmaU0uXmMxDv/xzBglbmTV7hhFqcpEr2spwcMirqUg2fhcJ43O8VGSYoM5e51S0Rq7chRepzRJY5GxxucU9bhb/JzWq7ZqwsPd1hjKOJc5J6rnxSw4ZrudzX/2oCO90RHQccWa8gS0jUMTYuylFCTGasHDIjFWA2EgVNRAaElAx72PakVAx6VIrUnOIq7hX9+nukQZSiQSZb6RSFuSxhlPEWpH0jjjikIzq1rnB/YRdBk/xH4UjQQjSBpnXMKYs+BZeNa3kPKa9VsdjClG82Mp00UlTGBcYpF3d6N4WGTa12ge1iJYw8Mi9YqxPCxSrxjHwyoE63lYpLViSh4WmSGzguUNAqECJarkXI5YSdI4546lSpac41qWlhK0XG/P0hqmHq53GtoOqFXdKJKsdRSNIecAED0N4G5MXnTafUkgxy0CEASyjSIDy1exSsBJHhapBJwijIOKGgedLLhcz2f4LoHpohlWMjhSNIOMo5kjRbOcyxnnk5nRdb+k025Llmdj61s8ZarT9q9zYraTLkUgXuYHFJR2FDWDVxSNc64ZvI7NO3Zow8MbAjqu4eEtAR3X8PCO5a5Y2eA9D4uUDb4kDERcw6MUyQJMXN1QpotoWN1QkiJaznVDSYpoOdcNpU5mRnF1Q2lYro3VDSVzPbYzQ9fFlgNqTDOK1kPpSRrnHA/K4ZOtprf1AIJS5Jre3gMI4HGxNedC8rgW4yoeF90ooHlcbGW1MDyuwriWx5UY1/G4gHE9yy0Ehi0p8SXn7AsgSCr7nFWGZJk6cnU+wIBCVo9ioSOAIqkMOausSSqLnFUesLpT31jdqXvXqwFETyLoge0SAEdAuzi0J6BtHJoyAar7ixcpeFyseJFAGIqonglISUDLOLQioOO2GUpNch4RBzeUYJR1LTNg25Ibxx5wGLBvyelRrPAE7sYlpwYu8QQ54LVAjaOUoWyqchE76BXwuFhuGbB3yqlxuL5SyfwgbjUVKMqshuxtjYIyPC42S6Asi4sbseNxUSP2LC56EARpU5DsPwlCc1tOMPwoCEgnMq5Iu9xIhJ5mcIH994dBaMqkZf8WddCax8XMWpuBI/jPz4PQNpkVxR0IAdqlkxg556QHNEvGsaUdNCXQif5EYgSLi3qcAR4X8zjS1hLRn0iMophU1m8bJn5Oz45jizoY5oLQy3GI2/YKxiYTeX06HSLSpROpI0X6ZCIjj5QAU1LMNx+PvQ//3VaHy+ezKSfFW3iWo2bGytJoaYSUykqx3/8HT05ARQ==",
     edges = {
       north = "water",
       south = "water",
       east  = "molten-silicon",
       west  = "molten-silicon"
     },
+    ew_steam_export = true,
     power_buses = 2,
     attach_power_pole = true,
     can_flip_horizontal = false,
@@ -346,13 +416,14 @@ end
 
 -- Checks whether a Fusion Cross at (center_gx, center_gy) is free of overlaps AND
 -- keeps all plasma tiles (core + generators) strictly separated from ion-beam spires,
--- molten regolith pipes, and N/S water-pipe edges.
+-- molten regolith pipes, N/S water-pipe edges, and N/S methane edges.
 function B25.is_cross_placement_safe(center_gx, center_gy, occupied_map, opts, extra_cell_check)
   occupied_map = occupied_map or {}
   local plan = B25.get_cross_plan(center_gx, center_gy, opts)
 
   local CARDINAL = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
   local NS_ONLY  = { { 0, 1 }, { 0, -1 } }
+  local EW_ONLY  = { { 1, 0 }, { -1, 0 } }
 
   for _, step in ipairs(plan) do
     if occupied_map[cell_key(step.gx, step.gy)] ~= nil then
@@ -377,8 +448,20 @@ function B25.is_cross_placement_safe(center_gx, center_gy, occupied_map, opts, e
 
       for _, off in ipairs(NS_ONLY) do
         local nb = occupied_map[cell_key(step.gx + off[1], step.gy + off[2])]
-        if type(nb) == "string" and B25.NS_WATER_TILE_KEYS[nb] then
-          return false, "water_edge_touch"
+        if type(nb) == "string" then
+          if B25.NS_WATER_TILE_KEYS[nb] then
+            return false, "water_edge_touch"
+          end
+          if B25.METHANE_TILE_KEYS[nb] then
+            return false, "methane_edge_touch"
+          end
+        end
+      end
+    elseif step.key == "he3_processing_array" then
+      for _, off in ipairs(EW_ONLY) do
+        local nb = occupied_map[cell_key(step.gx + off[1], step.gy + off[2])]
+        if type(nb) == "string" and (B25.EW_STEAM_TILE_KEYS[nb] or B25.EW_WATER_TILE_KEYS[nb]) then
+          return false, "he3_ew_conflict"
         end
       end
     end
@@ -405,23 +488,26 @@ function B25.find_cross_center(occupied_map, opts, extra_cell_check, max_radius)
 end
 
 -- ===========================================================================
--- SILICON CARBIDE CLUSTER PLANNER (MOLTEN + WATER-SAFE LAYOUT)
+-- SILICON CARBIDE + CLATHRATE PLASTICS CLUSTER PLANNER (FLUID-SAFE LAYOUT)
 -- ===========================================================================
 -- Anchored on `foundry_regolith_separation` at (center_gx, center_gy):
---   (0,  0) = foundry_regolith_separation  (NO water on any cardinal side)
---   (0, +1) = smelting_array               (connects N/S east-biased molten regolith; NO water)
---   (+1, 0) = silicon_carbide_casting      (connects W to foundry, N to water_extractor)
---   (-1, 0) = silicon_casting              (connects E to foundry, N to water_extractor)
---   (+1,-1) = water_extractor (Stage 2)    (feeds silicon_carbide_casting North edge)
---   (-1,-1) = water_extractor (Stage 2)    (feeds silicon_casting North edge)
---   (-1,+1) = crushing_array               (pipe-free wildcard tucked next to smelting)
---   (-1,-2) = silicon_chip_manufactory     (reuses (-1,-1) water_extractor North edge)
+--   ( 0,  0) = foundry_regolith_separation  (NO water on any cardinal side)
+--   ( 0, +1) = smelting_array               (connects N/S east-biased molten regolith; NO water)
+--   (+1,  0) = silicon_carbide_casting      (W=foundry, N=water_extractor, E=steam -> volatile_fractionation)
+--   (-1,  0) = silicon_casting              (E=foundry, N=water_extractor, W=optional steam export)
+--   (+1, -1) = water_extractor (Stage 2)    (feeds silicon_carbide_casting S + methane_to_plastic E)
+--   (-1, -1) = water_extractor (Stage 2)    (feeds silicon_casting S + silicon_chip_manufactory N)
+--   (-1, +1) = crushing_array               (pipe-free wildcard tucked next to smelting)
+--   (-1, -2) = silicon_chip_manufactory     (reuses (-1,-1) water_extractor North edge)
+--   (+2,  0) = volatile_fractionation       (W=steam from sic_casting, N=methane -> methane_to_plastic)
+--   (+2, -1) = methane_to_plastic           (S=methane from volatile_fractionation, W=water from (+1,-1))
 -- Note: `ion_implanted_silicon_chips` stacks separately on the North tip of the Ion-Beam spire.
 function B25.get_sic_cluster_plan(center_gx, center_gy, opts)
   opts = opts or {}
   local include_water    = (opts.include_water ~= false)
   local include_crushing = (opts.include_crushing ~= false)
   local include_chip_mfg = (opts.include_chip_mfg ~= false)
+  local include_plastics = (opts.include_plastics ~= false)
 
   local plan = {
     {
@@ -515,17 +601,41 @@ function B25.get_sic_cluster_plan(center_gx, center_gy, opts)
     })
   end
 
+  if include_plastics then
+    table.insert(plan, {
+      key             = "volatile_fractionation",
+      source          = "s25",
+      gx              = center_gx + 2,
+      gy              = center_gy,
+      direction       = defines.direction.north,
+      flip_horizontal = false,
+      flip_vertical   = false,
+      role            = "sic_volatile_frac"
+    })
+    table.insert(plan, {
+      key             = "methane_to_plastic",
+      source          = "s25",
+      gx              = center_gx + 2,
+      gy              = center_gy - 1,
+      direction       = defines.direction.north,
+      flip_horizontal = false,
+      flip_vertical   = false,
+      role            = "sic_methane_plastic"
+    })
+  end
+
   return plan
 end
 
--- Checks that a Silicon Carbide cluster has clear cells AND that neither `smelting_array`
--- nor `foundry_regolith_separation` touches any water, plasma, or ion-beam tile.
+-- Checks that a Silicon Carbide + Plastics cluster has clear cells AND that no molten,
+-- water, steam, or methane edge collides with incompatible external tiles.
 function B25.is_sic_cluster_safe(center_gx, center_gy, occupied_map, opts, extra_cell_check)
   occupied_map = occupied_map or {}
   local plan = B25.get_sic_cluster_plan(center_gx, center_gy, opts)
 
   local CARDINAL = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
   local NS_ONLY  = { { 0, 1 }, { 0, -1 } }
+  local EW_ONLY  = { { 1, 0 }, { -1, 0 } }
 
   for _, step in ipairs(plan) do
     if occupied_map[cell_key(step.gx, step.gy)] ~= nil then
@@ -541,7 +651,9 @@ function B25.is_sic_cluster_safe(center_gx, center_gy, occupied_map, opts, extra
         if type(nb) == "string" then
           if B25.WATER_CARRYING_TILE_KEYS[nb]
              or B25.PLASMA_TILE_KEYS[nb]
-             or B25.ION_BEAM_TILE_KEYS[nb] then
+             or B25.ION_BEAM_TILE_KEYS[nb]
+             or B25.METHANE_TILE_KEYS[nb]
+             or B25.EW_STEAM_TILE_KEYS[nb] then
             return false, "molten_edge_conflict"
           end
         end
@@ -561,6 +673,56 @@ function B25.is_sic_cluster_safe(center_gx, center_gy, occupied_map, opts, extra
         if type(nb) == "string" and B25.MOLTEN_REGOLITH_TILE_KEYS[nb] then
           if step.key == "water_extractor" or off[2] ~= 0 then
             return false, "water_molten_conflict"
+          end
+        end
+      end
+      for _, off in ipairs(NS_ONLY) do
+        local nb = occupied_map[cell_key(step.gx + off[1], step.gy + off[2])]
+        if type(nb) == "string" and B25.METHANE_TILE_KEYS[nb] then
+          return false, "water_methane_ns_conflict"
+        end
+      end
+    end
+
+    if B25.METHANE_TILE_KEYS[step.key] then
+      for _, off in ipairs(NS_ONLY) do
+        local nb = occupied_map[cell_key(step.gx + off[1], step.gy + off[2])]
+        if type(nb) == "string" then
+          if B25.NS_WATER_TILE_KEYS[nb]
+             or B25.PLASMA_TILE_KEYS[nb]
+             or B25.MOLTEN_REGOLITH_TILE_KEYS[nb]
+             or B25.ION_BEAM_TILE_KEYS[nb] then
+            return false, "methane_ns_conflict"
+          end
+        end
+      end
+    end
+
+    if B25.EW_STEAM_TILE_KEYS[step.key] then
+      for _, off in ipairs(EW_ONLY) do
+        local nb = occupied_map[cell_key(step.gx + off[1], step.gy + off[2])]
+        if type(nb) == "string" then
+          if B25.WATER_CARRYING_TILE_KEYS[nb]
+             or B25.PLASMA_TILE_KEYS[nb]
+             or B25.MOLTEN_REGOLITH_TILE_KEYS[nb]
+             or B25.ION_BEAM_TILE_KEYS[nb]
+             or nb == "he3_processing_array" then
+            return false, "steam_ew_conflict"
+          end
+        end
+      end
+    end
+
+    if step.key == "methane_to_plastic" then
+      for _, off in ipairs(EW_ONLY) do
+        local nb = occupied_map[cell_key(step.gx + off[1], step.gy + off[2])]
+        if type(nb) == "string" then
+          if B25.PLASMA_TILE_KEYS[nb]
+             or B25.MOLTEN_REGOLITH_TILE_KEYS[nb]
+             or B25.ION_BEAM_TILE_KEYS[nb]
+             or B25.EW_STEAM_TILE_KEYS[nb]
+             or nb == "he3_processing_array" then
+            return false, "plastic_ew_water_conflict"
           end
         end
       end
@@ -707,7 +869,7 @@ function B25.stamp_test_cross(player, opts)
     origin.x, origin.y, total_ghosts))
 end
 
--- Stamps a test Silicon Carbide cluster around `player`'s current position.
+-- Stamps a test Silicon Carbide + Clathrate Plastics cluster around `player`'s current position.
 -- Pass `s2_bps` from ai-faction.lua to also stamp the paired Stage-2 water_extractor tiles.
 function B25.stamp_test_sic_cluster(player, opts, s2_bps)
   if not (player and player.valid) then return end

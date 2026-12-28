@@ -268,12 +268,3 @@ for _, t in ipairs(DARK_TRIM_TYPES) do
     end
   end
 end
-
--- Recolor non-friend (AI faction) flying robots on the map without affecting player bots
-local AI_BOT_MAP_COLOR = { r = 0.12, g = 0.15, b = 0.18 } -- Deep charcoal-black (raise to ~0.20 if too dim)
-
-for _, bot_type in ipairs({ "logistic-robot", "construction-robot" }) do
-  for _, proto in pairs(data.raw[bot_type] or {}) do
-    proto.enemy_map_color = AI_BOT_MAP_COLOR
-  end
-end

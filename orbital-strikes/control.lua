@@ -154,6 +154,17 @@ local on_strike_tick
 
 
 -- ==============================================================================
+-- SHARED HELPERS
+-- ==============================================================================
+local function resolve_safe_force(force)
+    if force and force.valid then
+        return force
+    end
+    return game.forces.player
+end
+
+
+-- ==============================================================================
 -- TICK-BUCKETED TASK SCHEDULER (ZERO IDLE UPS)
 -- ==============================================================================
 local function ensure_tick_registered()
@@ -448,10 +459,12 @@ local function init_storage()
     local frenzy = game.forces["plague_frenzy"]
     local enemy = game.forces["enemy"]
 
-    frenzy.set_cease_fire("enemy", false)
-    enemy.set_cease_fire("plague_frenzy", false)
-    frenzy.set_friend("enemy", false)
-    enemy.set_friend("plague_frenzy", false)
+    if frenzy and frenzy.valid and enemy and enemy.valid then
+        frenzy.set_cease_fire("enemy", false)
+        enemy.set_cease_fire("plague_frenzy", false)
+        frenzy.set_friend("enemy", false)
+        enemy.set_friend("plague_frenzy", false)
+    end
 
     if storage.pending_strikes then
         for i = 1, #storage.pending_strikes do
@@ -663,9 +676,6 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
     local has_ram_missile = prototypes.entity["orbital-ram-interceptor"] ~= nil
     local has_warhead = (warhead ~= nil and warhead.valid)
 
-    local init_vx = (end_pos.x - start_pos.x) / dur
-    local init_vy = (end_pos.y - start_pos.y) / dur
-
     for i = 1, #engaged do
         local entry = engaged[i]
         local turret = entry.turret
@@ -721,10 +731,8 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
                 end_pos = end_pos,
                 start_tick = tick,
                 end_tick = end_tick,
-                prev_pos = {
-                    x = start_pos.x - init_vx * PD_CIWS_SHOT_INTERVAL,
-                    y = start_pos.y - init_vy * PD_CIWS_SHOT_INTERVAL
-                },
+                prev_pos = nil,
+                prev_tick = nil,
                 shots_left = PD_CIWS_MAX_SHOTS,
                 max_y = end_pos.y
             })
@@ -752,7 +760,7 @@ local function start_pd_engagement_visuals(surface, engagement, warhead, start_p
                     name = "orbital-ram-interceptor",
                     position = src_pos,
                     target = aim_pos,
-                    force = entry.force,
+                    force = resolve_safe_force(entry.force),
                     speed = launch_speed
                 })
                 launched = true
@@ -924,7 +932,7 @@ local function evaluate_orbital_intercept(surface, target_pos, attacker_force, p
                 name = "orbital-intercepted-warhead",
                 position = spawn_pos,
                 target = intercept_pos,
-                force = attacker_force,
+                force = resolve_safe_force(attacker_force),
                 speed = speed
             })
         end
@@ -956,7 +964,8 @@ local function execute_emp_blackout(surface, pos, force, inner_r, outer_r, curre
 
     local machine_wake_tick = current_tick + 3600 -- 60s local machine blackout
     local unit_wake_tick    = current_tick + 1800 -- 30s biological EMP paralysis
-    local force_name = (force and force.valid) and force.name or ""
+    local safe_force = resolve_safe_force(force)
+    local force_name = safe_force.name
 
     local blackout_machines = {}
     local blackout_uids = {}
@@ -972,7 +981,7 @@ local function execute_emp_blackout(surface, pos, force, inner_r, outer_r, curre
     for i = 1, #robots do
         local bot = robots[i]
         if bot.valid and bot.health then
-            bot.die(force)
+            bot.die(safe_force)
         end
     end
 
@@ -999,7 +1008,7 @@ local function execute_emp_blackout(surface, pos, force, inner_r, outer_r, curre
                     })
                 end
 
-                target.damage(2500, force, "electric")
+                target.damage(2500, safe_force, "electric")
 
                 if target.valid and target.health > 0 then
                     local t_type = target.type
@@ -1367,9 +1376,12 @@ on_strike_tick = function(event)
                         }
                     end
 
-                    local prev_pos = strike.prev_pos or cur_pos
-                    local vx = (cur_pos.x - prev_pos.x) / PD_CIWS_SHOT_INTERVAL
-                    local vy = (cur_pos.y - prev_pos.y) / PD_CIWS_SHOT_INTERVAL
+                    local vx, vy = 0, 0
+                    local dt = strike.prev_tick and (tick - strike.prev_tick) or PD_CIWS_SHOT_INTERVAL
+                    if strike.prev_pos and dt > 0 then
+                        vx = (cur_pos.x - strike.prev_pos.x) / dt
+                        vy = (cur_pos.y - strike.prev_pos.y) / dt
+                    end
 
                     local t_pos = strike.turret_pos
                     local dx = cur_pos.x - t_pos.x
@@ -1390,7 +1402,7 @@ on_strike_tick = function(event)
                         name = "orbital-ciws-tracer",
                         position = src,
                         target = aim_pos,
-                        force = strike.force,
+                        force = resolve_safe_force(strike.force),
                         speed = PD_CIWS_TRACER_SPEED
                     })
 
@@ -1407,6 +1419,7 @@ on_strike_tick = function(event)
                     else
                         strike.prev_pos = {x = cur_pos.x, y = cur_pos.y}
                     end
+                    strike.prev_tick = tick
                     strike.shots_left = strike.shots_left - 1
                     schedule_task(tick + PD_CIWS_SHOT_INTERVAL, strike)
                 end
@@ -1441,7 +1454,7 @@ on_strike_tick = function(event)
                             name = "orbital-ram-interceptor",
                             position = src,
                             target = strike.aim_pos,
-                            force = strike.force,
+                            force = resolve_safe_force(strike.force),
                             speed = strike.launch_speed or PD_RAM_BASE_SPEED
                         })
                     end
@@ -1494,7 +1507,7 @@ on_strike_tick = function(event)
                     name = "orbital-blast-off-missile",
                     position = pos,
                     target = space_target,
-                    force = strike.force,
+                    force = resolve_safe_force(strike.force),
                     speed = 0.1
                 })
                 surface.create_entity({name = "explosion", position = pos})
@@ -1515,13 +1528,14 @@ on_strike_tick = function(event)
             -- ===========================================================
             elseif s_type == "ion_beacon_descend" then
                 if prototypes.entity["orbital-beacon-missile"] then
+                    local safe_force = resolve_safe_force(strike.force)
                     storage.ion_impact_forces = storage.ion_impact_forces or {}
                     local q = storage.ion_impact_forces[surface.index]
                     if not q then
                         q = {}
                         storage.ion_impact_forces[surface.index] = q
                     end
-                    q[#q + 1] = (strike.force and strike.force.valid) and strike.force.name or "player"
+                    q[#q + 1] = safe_force.name
 
                     local drop_height = 120
                     local speed = drop_height / m_max(1, strike.descend_ticks or 120)
@@ -1529,7 +1543,7 @@ on_strike_tick = function(event)
                         name = "orbital-beacon-missile",
                         position = {x = pos.x, y = pos.y - drop_height},
                         target = pos,
-                        force = strike.force,
+                        force = safe_force,
                         speed = speed
                     })
                 end
@@ -1538,8 +1552,9 @@ on_strike_tick = function(event)
             -- NUCLEAR STRIKE (1,500 EHP)
             -- ===========================================================
             elseif s_type == "nuclear" then
+                local safe_force = resolve_safe_force(strike.force)
                 local spawn_pos = {x = pos.x, y = pos.y - 115}
-                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, strike.force, "nuclear", tick, spawn_pos)
+                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, safe_force, "nuclear", tick, spawn_pos)
                 if not intercepted then
                     local speed = 0.50
                     local travel = calc_accel_travel_ticks(115, speed, 0.005)
@@ -1547,7 +1562,7 @@ on_strike_tick = function(event)
                         name = "atomic-rocket",
                         position = spawn_pos,
                         target = pos,
-                        force = strike.force,
+                        force = safe_force,
                         speed = speed
                     })
                     if pd_eng then
@@ -1557,7 +1572,7 @@ on_strike_tick = function(event)
                         strike_type = "nuclear_impact",
                         target = pos,
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
@@ -1567,7 +1582,8 @@ on_strike_tick = function(event)
                 local core_r_sq = core_radius * core_radius
                 local falloff_span = blast_radius - core_radius
                 local max_damage = 20000
-                local force_name = (strike.force and strike.force.valid) and strike.force.name or ""
+                local safe_force = resolve_safe_force(strike.force)
+                local force_name = safe_force.name
 
                 local filter = {position = pos, radius = blast_radius}
                 if force_name ~= "" then
@@ -1592,19 +1608,20 @@ on_strike_tick = function(event)
                         end
 
                         if applied_damage > 0 then
-                            target.damage(applied_damage, strike.force, "explosion")
+                            target.damage(applied_damage, safe_force, "explosion")
                         end
                     end
                 end
 
-                execute_emp_blackout(surface, pos, strike.force, 22.5, 45, tick, false, 180)
+                execute_emp_blackout(surface, pos, safe_force, 22.5, 45, tick, false, 180)
 
             -- ===========================================================
             -- EMP STRIKE (1,200 EHP)
             -- ===========================================================
             elseif s_type == "emp" then
+                local safe_force = resolve_safe_force(strike.force)
                 local spawn_pos = {x = pos.x, y = pos.y - 115}
-                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, strike.force, "emp", tick, spawn_pos)
+                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, safe_force, "emp", tick, spawn_pos)
                 if not intercepted then
                     local speed = 0.62
                     local travel = calc_accel_travel_ticks(115, speed, 0)
@@ -1614,7 +1631,7 @@ on_strike_tick = function(event)
                             name = "emp-rocket",
                             position = spawn_pos,
                             target = pos,
-                            force = strike.force,
+                            force = safe_force,
                             speed = speed
                         })
                     end
@@ -1628,14 +1645,14 @@ on_strike_tick = function(event)
                         outer_r = 150,
                         drain_ticks = 600,
                         surface = surface,
-                        force = strike.force,
+                        force = safe_force,
                         full_emp_visuals = true
                     })
                 end
 
             elseif s_type == "emp_impact" then
                 execute_emp_blackout(
-                    surface, pos, strike.force,
+                    surface, pos, resolve_safe_force(strike.force),
                     strike.inner_r, strike.outer_r, tick,
                     strike.full_emp_visuals, strike.drain_ticks
                 )
@@ -1647,6 +1664,7 @@ on_strike_tick = function(event)
                 local warheads = m_random(6, 12)
                 local spread_radius = 20
                 local bus_origin = {x = pos.x, y = pos.y - 135}
+                local safe_force = resolve_safe_force(strike.force)
 
                 storage.mirv_emp_pending = storage.mirv_emp_pending or {}
                 local mirv_id = storage.next_mirv_id or 1
@@ -1668,7 +1686,7 @@ on_strike_tick = function(event)
                         speed = speed,
                         mirv_id = mirv_id,
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
@@ -1679,7 +1697,8 @@ on_strike_tick = function(event)
                 })
 
             elseif s_type == "spawn_mirv_warhead" then
-                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, strike.force, "mirv_warhead", tick, strike.origin)
+                local safe_force = resolve_safe_force(strike.force)
+                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, safe_force, "mirv_warhead", tick, strike.origin)
                 if not intercepted then
                     local speed = strike.speed or 0.60
                     local dx = pos.x - strike.origin.x
@@ -1691,7 +1710,7 @@ on_strike_tick = function(event)
                         name = "mirv-projectile",
                         position = strike.origin,
                         target = pos,
-                        force = strike.force,
+                        force = safe_force,
                         speed = speed
                     })
                     if pd_eng then
@@ -1708,7 +1727,7 @@ on_strike_tick = function(event)
                             outer_r = 45,
                             drain_ticks = 180,
                             surface = surface,
-                            force = strike.force,
+                            force = safe_force,
                             full_emp_visuals = false
                         })
                     end
@@ -1716,7 +1735,7 @@ on_strike_tick = function(event)
 
             elseif s_type == "trigger_emp_effect" then
                 execute_emp_blackout(
-                    surface, pos, strike.force,
+                    surface, pos, resolve_safe_force(strike.force),
                     strike.inner_r, strike.outer_r, tick,
                     strike.full_emp_visuals, strike.drain_ticks or 180
                 )
@@ -1725,8 +1744,9 @@ on_strike_tick = function(event)
             -- CLUSTER MUNITIONS (800 EHP)
             -- ===========================================================
             elseif s_type == "cluster-munition" then
+                local safe_force = resolve_safe_force(strike.force)
                 local spawn_pos = {x = pos.x, y = pos.y - 115}
-                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, strike.force, "cluster-munition", tick, spawn_pos)
+                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, safe_force, "cluster-munition", tick, spawn_pos)
                 if not intercepted then
                     if pd_eng then
                         start_pd_engagement_visuals(surface, pd_eng, nil, spawn_pos, pos, tick, 85, false)
@@ -1742,7 +1762,7 @@ on_strike_tick = function(event)
                             target = {x = target_x, y = target_y},
                             origin = {x = target_x, y = target_y - 100},
                             surface = surface,
-                            force = strike.force
+                            force = safe_force
                         })
                     end
 
@@ -1758,7 +1778,7 @@ on_strike_tick = function(event)
                             target = {x = target_x, y = target_y},
                             origin = {x = pos.x, y = pos.y - 80},
                             surface = surface,
-                            force = strike.force
+                            force = safe_force
                         })
                     end
 
@@ -1767,32 +1787,34 @@ on_strike_tick = function(event)
                         target = pos,
                         radius = 22,
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
             elseif s_type == "spawn_rocket" then
+                local safe_force = resolve_safe_force(strike.force)
                 surface.create_entity({
                     name = "explosive-rocket",
                     position = strike.origin,
                     target = pos,
-                    force = strike.force,
+                    force = safe_force,
                     speed = 1
                 })
                 schedule_task(tick + 100, {
                     strike_type = "rocket_impact",
                     target = pos,
                     surface = surface,
-                    force = strike.force
+                    force = safe_force
                 })
 
             elseif s_type == "rocket_impact" then
+                local safe_force = resolve_safe_force(strike.force)
                 surface.create_entity({name = "big-artillery-explosion", position = pos})
                 local targets = surface.find_entities_filtered({position = pos, radius = 12})
                 for j = 1, #targets do
                     local target = targets[j]
                     if target.valid and target.health then
-                        target.damage(2500, strike.force, "explosion")
+                        target.damage(2500, safe_force, "explosion")
                     end
                 end
 
@@ -1802,16 +1824,17 @@ on_strike_tick = function(event)
                     name = "cluster-grenade",
                     position = strike.origin,
                     target = pos,
-                    force = strike.force,
+                    force = resolve_safe_force(strike.force),
                     speed = speed
                 })
 
             elseif s_type == "cluster_saturation" then
+                local safe_force = resolve_safe_force(strike.force)
                 local targets = surface.find_entities_filtered({position = pos, radius = strike.radius or 22})
                 for j = 1, #targets do
                     local target = targets[j]
                     if target.valid and target.health then
-                        target.damage(1500, strike.force, "explosion")
+                        target.damage(1500, safe_force, "explosion")
                     end
                 end
 
@@ -1819,8 +1842,9 @@ on_strike_tick = function(event)
             -- CHEMICAL STRIKE (600 EHP)
             -- ===========================================================
             elseif s_type == "chemical" then
+                local safe_force = resolve_safe_force(strike.force)
                 local spawn_pos = {x = pos.x, y = pos.y - 115}
-                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, strike.force, "chemical", tick, spawn_pos)
+                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, safe_force, "chemical", tick, spawn_pos)
                 if not intercepted then
                     local speed = 0.45
                     local travel = calc_accel_travel_ticks(115, speed, 0.01)
@@ -1828,7 +1852,7 @@ on_strike_tick = function(event)
                         name = "explosive-rocket",
                         position = spawn_pos,
                         target = pos,
-                        force = strike.force,
+                        force = safe_force,
                         speed = speed
                     })
                     if pd_eng then
@@ -1838,11 +1862,12 @@ on_strike_tick = function(event)
                         strike_type = "chemical_impact",
                         target = pos,
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
             elseif s_type == "chemical_impact" then
+                local safe_force = resolve_safe_force(strike.force)
                 surface.create_entity({name = "big-artillery-explosion", position = pos})
 
                 local spread = 20
@@ -1854,7 +1879,7 @@ on_strike_tick = function(event)
                         strike_type = "spawn_poison",
                         target = {x = pos.x + offset_x, y = pos.y + offset_y},
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
@@ -1866,7 +1891,7 @@ on_strike_tick = function(event)
                 for j = 1, #targets do
                     local target = targets[j]
                     if target.valid and target.health then
-                        target.damage(7500, strike.force, "acid")
+                        target.damage(7500, safe_force, "acid")
                     end
                 end
 
@@ -1876,7 +1901,7 @@ on_strike_tick = function(event)
                         target = pos,
                         radius = 25,
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
@@ -1885,7 +1910,8 @@ on_strike_tick = function(event)
                 surface.create_entity({name = "poison-cloud", position = {x = pos.x + 2.5, y = pos.y + 2.5}})
 
             elseif s_type == "chemical_decay" then
-                local force_name = (strike.force and strike.force.valid) and strike.force.name or ""
+                local safe_force = resolve_safe_force(strike.force)
+                local force_name = safe_force.name
                 local targets = surface.find_entities_filtered({
                     position = pos,
                     radius = strike.radius or 25,
@@ -1894,7 +1920,7 @@ on_strike_tick = function(event)
                 for j = 1, #targets do
                     local t = targets[j]
                     if t.valid and t.health and t.force.name ~= force_name then
-                        t.damage(250, strike.force, "acid")
+                        t.damage(250, safe_force, "acid")
                     end
                 end
 
@@ -1902,8 +1928,9 @@ on_strike_tick = function(event)
             -- PLAGUE STRIKE (600 EHP)
             -- ===========================================================
             elseif s_type == "plague" then
+                local safe_force = resolve_safe_force(strike.force)
                 local spawn_pos = {x = pos.x, y = pos.y - 115}
-                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, strike.force, "plague", tick, spawn_pos)
+                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, safe_force, "plague", tick, spawn_pos)
                 if not intercepted then
                     local speed = 0.45
                     local travel = calc_accel_travel_ticks(115, speed, 0.01)
@@ -1911,7 +1938,7 @@ on_strike_tick = function(event)
                         name = "explosive-rocket",
                         position = spawn_pos,
                         target = pos,
-                        force = strike.force,
+                        force = safe_force,
                         speed = speed
                     })
                     if pd_eng then
@@ -1921,11 +1948,12 @@ on_strike_tick = function(event)
                         strike_type = "plague_impact",
                         target = pos,
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
             elseif s_type == "plague_impact" then
+                local safe_force = resolve_safe_force(strike.force)
                 local radius = 25
                 if prototypes.entity["plague-scorchmark"] then
                     surface.create_entity({name = "plague-scorchmark", position = pos})
@@ -1943,22 +1971,24 @@ on_strike_tick = function(event)
 
                 local infected_batch = {}
                 local frenzy_force = game.forces["plague_frenzy"]
-                local targets = surface.find_entities_filtered({
-                    position = pos,
-                    radius = radius,
-                    type = BIO_TARGET_TYPES,
-                    force = "enemy"
-                })
-                for j = 1, #targets do
-                    local entity = targets[j]
-                    if entity.valid then
-                        local roll = m_random()
-                        local convert = (entity.type == "unit" and roll <= 0.66)
-                            or ((entity.type == "unit-spawner" or entity.type == "turret") and roll <= 0.50)
+                if frenzy_force and frenzy_force.valid then
+                    local targets = surface.find_entities_filtered({
+                        position = pos,
+                        radius = radius,
+                        type = BIO_TARGET_TYPES,
+                        force = "enemy"
+                    })
+                    for j = 1, #targets do
+                        local entity = targets[j]
+                        if entity.valid then
+                            local roll = m_random()
+                            local convert = (entity.type == "unit" and roll <= 0.66)
+                                or ((entity.type == "unit-spawner" or entity.type == "turret") and roll <= 0.50)
 
-                        if convert then
-                            entity.force = frenzy_force
-                            infected_batch[#infected_batch + 1] = entity
+                            if convert then
+                                entity.force = frenzy_force
+                                infected_batch[#infected_batch + 1] = entity
+                            end
                         end
                     end
                 end
@@ -1977,12 +2007,13 @@ on_strike_tick = function(event)
                         target = pos,
                         radius = radius,
                         surface = surface,
-                        force = strike.force
+                        force = safe_force
                     })
                 end
 
             elseif s_type == "plague_decay" then
-                local force_name = (strike.force and strike.force.valid) and strike.force.name or ""
+                local safe_force = resolve_safe_force(strike.force)
+                local force_name = safe_force.name
                 local targets = surface.find_entities_filtered({
                     position = pos,
                     radius = strike.radius,
@@ -1991,7 +2022,7 @@ on_strike_tick = function(event)
                 for j = 1, #targets do
                     local t = targets[j]
                     if t.valid and t.health and t.force.name ~= force_name then
-                        t.damage(100, strike.force, "acid")
+                        t.damage(100, safe_force, "acid")
                     end
                 end
 
@@ -1999,8 +2030,9 @@ on_strike_tick = function(event)
             -- TUNGSTEN KINETIC STRIKE (2,500 EHP, 50% BALLISTIC RESIST)
             -- ===========================================================
             elseif s_type == "tungsten" then
+                local safe_force = resolve_safe_force(strike.force)
                 local spawn_pos = {x = pos.x, y = pos.y - 115}
-                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, strike.force, "tungsten", tick, spawn_pos)
+                local intercepted, pd_eng = evaluate_orbital_intercept(surface, pos, safe_force, "tungsten", tick, spawn_pos)
                 if not intercepted then
                     if pd_eng then
                         start_pd_engagement_visuals(surface, pd_eng, nil, spawn_pos, pos, tick, 45, false)
@@ -2028,7 +2060,7 @@ on_strike_tick = function(event)
                     for j = 1, #targets do
                         local target = targets[j]
                         if target.valid and target.health then
-                            target.damage(10000, strike.force, "physical")
+                            target.damage(10000, safe_force, "physical")
                         end
                     end
                 end
