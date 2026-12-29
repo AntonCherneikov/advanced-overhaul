@@ -1,7 +1,5 @@
 -- prototypes/ai-faction.lua
 -- Hidden support entities for the rogue AI faction's Stage-1 hub and fog relay.
--- Note: `aom-ai-orbital-lab` is cloned in data-final-fixes.lua so it inherits
--- all dynamically appended lab inputs and allowed_module_categories.
 
 local util = require("util")
 
@@ -111,4 +109,18 @@ relay_port.door_animation_down = util.empty_sprite()
 relay_port.recharging_animation = util.empty_sprite()
 relay_port.water_reflection = nil
 
-data:extend({ ai_power_bus, ai_power_pole, relay_port })
+local base_destroyer = data.raw["combat-robot"]["destroyer"]
+if base_destroyer then
+  local ai_destroyer = table.deepcopy(base_destroyer)
+  ai_destroyer.name = "aom-ai-destroyer"
+  ai_destroyer.hidden = true
+  ai_destroyer.hidden_in_factoriopedia = true
+  ai_destroyer.follows_player = false
+  ai_destroyer.follows_player = true
+  ai_destroyer.range_from_player = 16
+  ai_destroyer.time_to_live = 60 * 90
+  ai_destroyer.destroy_action = nil
+  data:extend({ ai_destroyer })
+end
+
+data:extend({ ai_power_bus, ai_power_pole, relay_port, ai_destroyer })

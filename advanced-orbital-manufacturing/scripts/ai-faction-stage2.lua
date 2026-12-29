@@ -1,7 +1,9 @@
 -- scripts/ai-faction-stage2.lua
 -- Stage 2 & 2.5 runtime controller: multi-island colonization, instant Drone Wings,
 -- mining deployment & throttling, tile reconciliation, Agent-1 slotting,
--- Fed siphon/payback/Trojan Silicon, Magnet repulsion, and gated map bot dots.
+-- Fed siphon/payback/Trojan Silicon, Magnet repulsion, Shield Warning Sorties,
+-- Evacuation Trigger + Phase 1 (Drones & Scouting) + Phase 2 (Outside-In Decon & Triage),
+-- and gated map bot dots.
 
 local s2_bps  = require("scripts.ai-faction-stage2-blueprints")
 local s25_bps = require("scripts.ai-faction-stage2_5-blueprints")
@@ -9,6 +11,11 @@ local C       = require("scripts.ai-faction-core")
 local P       = require("scripts.ai-faction-planner")
 
 local S2 = {}
+
+local ISLAND_ATTACK_ABANDON_THRESHOLD = 12
+local REACTIVE_PROJECTOR_COOLDOWN     = 900
+local MAX_ISLAND_PROJECTORS           = 4
+local PROJECTOR_STANDOFF              = 10
 
 -- ===========================================================================
 -- ISLAND FLEET, LOGISTIC NETWORK & STORAGE HELPERS
@@ -61,17 +68,19 @@ end
 local function pick_island_for_import(s2, item_name)
   local best_isl, best_count = nil, math.huge
   for _, isl in ipairs((s2 and s2.islands) or {}) do
-    local net = S2.get_island_logistic_network(isl)
-    if net and net.valid then
-      local have = (item_name and C.item_exists(item_name))
-        and (net.get_item_count({ name = item_name, quality = "normal" }) or 0) or 0
-      if have < best_count then
-        best_count = have
-        best_isl = isl
+    if not (isl.evac and isl.evac.active) then
+      local net = S2.get_island_logistic_network(isl)
+      if net and net.valid then
+        local have = (item_name and C.item_exists(item_name))
+          and (net.get_item_count({ name = item_name, quality = "normal" }) or 0) or 0
+        if have < best_count then
+          best_count = have
+          best_isl = isl
+        end
       end
     end
   end
-  return best_isl or (s2 and s2.islands and s2.islands[1]), (best_count < math.huge and best_count or 0)
+  return best_isl, (best_count < math.huge and best_count or 0)
 end
 
 -- Drops items into an island's unfiltered yellow storage chests (`robotics_array` / `drone_wing`).
@@ -411,15 +420,16 @@ local function find_new_island_origin(surface, player_force, s)
   return nil
 end
 
-function S2.spawn_stage2_island(s)
+function S2.spawn_stage2_island(s, forced_origin)
   local s2 = s.stage2
-  if not s2 or #(s2.islands or {}) >= C.MAX_STAGE2_ISLANDS then return false end
+  local max_islands = C.MAX_STAGE2_ISLANDS + (s2 and s2.bonus_island_slots or 0)
+  if not s2 or #(s2.islands or {}) >= max_islands then return false end
 
   local surface = C.resolve_surface(s.hub_surface)
   local player_force = game.forces[C.PLAYER_FORCE]
   if not (surface and surface.valid and player_force and player_force.valid) then return false end
 
-  local origin = find_new_island_origin(surface, player_force, s)
+  local origin = forced_origin or find_new_island_origin(surface, player_force, s)
   if not origin then return false end
 
   -- Pre-generate chunks around the new island so frontier expansion never stalls on ungenerated edges
@@ -599,6 +609,7 @@ end
 function S2.advance_island_expansion(s, island, tick)
   local surface = C.resolve_surface(s.hub_surface)
   if not (surface and surface.valid and island) then return false, "invalid" end
+  if island.evac and island.evac.active then return false, "evacuating" end
 
   local step = P.choose_next_island_step(surface, s, island)
   if step == "generating" then
@@ -606,9 +617,10 @@ function S2.advance_island_expansion(s, island, tick)
     return false, "generating"
   end
 
+  local max_islands = C.MAX_STAGE2_ISLANDS + (s.stage2 and s.stage2.bonus_island_slots or 0)
   if not step then
     island.saturated = true
-    if #(s.stage2.islands or {}) < C.MAX_STAGE2_ISLANDS then
+    if #(s.stage2.islands or {}) < max_islands then
       s.stage2.pending_island = true
       s.stage2.retry_island_tick = tick or game.tick
     end
@@ -622,8 +634,11 @@ function S2.advance_island_expansion(s, island, tick)
     ok = deploy_island_tile(s, island, step)
   end
 
+  local speed_mult = (s.stage2 and s.stage2.colonize_speed_mult) or 1.0
+  local interval = math.max(15 * 60, math.floor(C.STAGE2_TILE_INTERVAL_TICKS / speed_mult))
+
   if ok then
-    island.next_tile_tick = (tick or game.tick) + C.STAGE2_TILE_INTERVAL_TICKS
+    island.next_tile_tick = (tick or game.tick) + interval
     return true, step.module or "mining"
   end
 
@@ -634,9 +649,6 @@ end
 -- ===========================================================================
 -- RECONCILIATION, AGENT SLOTTING, MINING THROTTLE & ECONOMY LOOPS
 -- ===========================================================================
--- Reconciles in-progress Stage-2 tiles on `island`: swaps orbital labs to `aom-ai-orbital-lab`,
--- seeds bot-built Drone Wings / Robotics Arrays, retargets finished tiles, collects mining drills,
--- and auto-revives any straggler ghosts after 2 minutes.
 local function reconcile_island_tiles(s, island, tick)
   local surface = C.resolve_surface(s.hub_surface)
   if not (surface and surface.valid and island) then return end
@@ -744,6 +756,19 @@ local function reconcile_island_tiles(s, island, tick)
           position = ms.center,
           radius   = 9
         })
+      end
+    end
+  end
+
+  if island.reactive_ghosts and #island.reactive_ghosts > 0 then
+    for i = #island.reactive_ghosts, 1, -1 do
+      local entry = island.reactive_ghosts[i]
+      local g = entry and entry.ghost
+      if not (g and g.valid) then
+        table.remove(island.reactive_ghosts, i)
+      elseif tick >= ((entry.stamped_tick or 0) + C.STAGE2_GHOST_FALLBACK_TICKS) then
+        g.revive({ raise_revive = true })
+        table.remove(island.reactive_ghosts, i)
       end
     end
   end
@@ -898,7 +923,7 @@ local function step_stage2_siphon_and_payback(s, tick)
   local req = s.requester_chest
   if not (req and req.valid and #(s2.islands or {}) > 0) then return end
 
-  -- 1. Transfer any arrived off-world hardware / bulk carbon into whichever island needs it most
+  -- 1. Transfer any arrived off-world hardware / bulk carbon into whichever non-evacuating island needs it most
   local req_inv = req.get_inventory(defines.inventory.chest)
   if req_inv and req_inv.valid then
     for _, hw in ipairs(C.STAGE2_HARDWARE_TARGETS) do
@@ -930,8 +955,8 @@ local function step_stage2_siphon_and_payback(s, tick)
     local sec = (point.sections_count == 1) and point.get_section(1) or point.add_section()
     if sec and sec.valid then
       for idx, hw in ipairs(C.STAGE2_HARDWARE_TARGETS) do
-        local _, lowest_have = pick_island_for_import(s2, hw.item)
-        local deficit = hw.target - lowest_have
+        local dest_isl, lowest_have = pick_island_for_import(s2, hw.item)
+        local deficit = dest_isl and (hw.target - lowest_have) or 0
         local want = (deficit > 0) and math.min(deficit, hw.batch) or 0
         local cur = (idx <= (sec.filters_count or 0)) and sec.get_slot(idx) or nil
         local cur_name = cur and cur.value and cur.value.name or nil
@@ -963,20 +988,22 @@ local function step_stage2_siphon_and_payback(s, tick)
     local paid = false
     for _, isl in ipairs(s2.islands or {}) do
       if paid then break end
-      local net = S2.get_island_logistic_network(isl)
-      if net and net.valid then
-        for _, pay in ipairs(C.STAGE2_PAYBACK_OPTIONS) do
-          if s2.payback_credit >= pay.cost and C.item_exists(pay.item) then
-            local ai_stock = net.get_item_count({ name = pay.item, quality = "normal" }) or 0
-            if ai_stock >= (pay.keep + pay.give)
-               and off_inv.can_insert({ name = pay.item, count = pay.give }) then
-              local pulled = remove_from_island_network(isl, pay.item, pay.give)
-              if pulled > 0 then
-                off_inv.insert({ name = pay.item, count = pulled })
-                s.last_offer_counts[pay.item] = off_inv.get_item_count(pay.item)
-                s2.payback_credit = math.max(0, s2.payback_credit - pay.cost)
-                paid = true
-                break
+      if not (isl.evac and isl.evac.active) then
+        local net = S2.get_island_logistic_network(isl)
+        if net and net.valid then
+          for _, pay in ipairs(C.STAGE2_PAYBACK_OPTIONS) do
+            if s2.payback_credit >= pay.cost and C.item_exists(pay.item) then
+              local ai_stock = net.get_item_count({ name = pay.item, quality = "normal" }) or 0
+              if ai_stock >= (pay.keep + pay.give)
+                 and off_inv.can_insert({ name = pay.item, count = pay.give }) then
+                local pulled = remove_from_island_network(isl, pay.item, pay.give)
+                if pulled > 0 then
+                  off_inv.insert({ name = pay.item, count = pulled })
+                  s.last_offer_counts[pay.item] = off_inv.get_item_count(pay.item)
+                  s2.payback_credit = math.max(0, s2.payback_credit - pay.cost)
+                  paid = true
+                  break
+                end
               end
             end
           end
@@ -993,18 +1020,20 @@ local function step_stage2_siphon_and_payback(s, tick)
       if room > 0 then
         for _, isl in ipairs(s2.islands or {}) do
           if room <= 0 then break end
-          local net = S2.get_island_logistic_network(isl)
-          if net and net.valid then
-            local ai_stock = net.get_item_count({ name = offer.item, quality = "normal" }) or 0
-            local surplus = ai_stock - offer.keep
-            if surplus >= 10 then
-              local want = math.min(offer.give, room, surplus)
-              if want > 0 and off_inv.can_insert({ name = offer.item, count = want }) then
-                local pulled = remove_from_island_network(isl, offer.item, want)
-                if pulled > 0 then
-                  off_inv.insert({ name = offer.item, count = pulled })
-                  s.last_offer_counts[offer.item] = off_inv.get_item_count(offer.item)
-                  room = room - pulled
+          if not (isl.evac and isl.evac.active) then
+            local net = S2.get_island_logistic_network(isl)
+            if net and net.valid then
+              local ai_stock = net.get_item_count({ name = offer.item, quality = "normal" }) or 0
+              local surplus = ai_stock - offer.keep
+              if surplus >= 10 then
+                local want = math.min(offer.give, room, surplus)
+                if want > 0 and off_inv.can_insert({ name = offer.item, count = want }) then
+                  local pulled = remove_from_island_network(isl, offer.item, want)
+                  if pulled > 0 then
+                    off_inv.insert({ name = offer.item, count = pulled })
+                    s.last_offer_counts[offer.item] = off_inv.get_item_count(offer.item)
+                    room = room - pulled
+                  end
                 end
               end
             end
@@ -1025,7 +1054,7 @@ local function step_magnet_repulsion(s, tick)
 
   for i = #(s2.islands or {}), 1, -1 do
     local isl = s2.islands[i]
-    if isl.grid_origin then
+    if isl.grid_origin and not (isl.evac and isl.evac.active) then
       local chunk_pos = { x = math.floor(isl.grid_origin.x / 32), y = math.floor(isl.grid_origin.y / 32) }
       if player_force.is_chunk_visible(surface, chunk_pos) then
         C.abandon_island(s, i, tick, true)
@@ -1039,6 +1068,687 @@ local function step_magnet_repulsion(s, tick)
           end
         end
       end
+    end
+  end
+end
+
+-- ===========================================================================
+-- EVACUATION TRIGGER + PHASE 1 (DRONES & SCOUT) + PHASE 2 (DECON & TRIAGE)
+-- ===========================================================================
+local PHASE2_PROTECTED_NAMES = {
+  ["field-projector"]           = true,
+  ["planetary-field-projector"] = true,
+  ["storage-chest"]             = true
+}
+
+local PHASE2_PROTECTED_TYPES = {
+  ["roboport"]         = true,
+  ["ammo-turret"]      = true,
+  ["electric-turret"]  = true,
+  ["fluid-turret"]     = true,
+  ["artillery-turret"] = true
+}
+
+local function get_island_scan_regions(island)
+  local regions = {}
+  if island.grid_origin then
+    table.insert(regions, { pos = island.grid_origin, radius = 140 })
+  end
+  for _, ms in ipairs(island.mining_sites or {}) do
+    if ms.center then
+      table.insert(regions, { pos = ms.center, radius = 28 })
+    end
+  end
+  return regions
+end
+
+-- Hard-switch cleanup: wipes all unfinished build/reactive ghosts so construction bots go idle.
+local function clear_island_pending_ghosts(surface, island)
+  if not (surface and surface.valid and island) then return end
+
+  for _, tile in ipairs(island.tiles or {}) do
+    for _, g in ipairs(tile.ghosts or {}) do
+      if g and g.valid then g.destroy() end
+    end
+    tile.ghosts = {}
+  end
+
+  for _, ms in ipairs(island.mining_sites or {}) do
+    for _, g in ipairs(ms.ghosts or {}) do
+      if g and g.valid then g.destroy() end
+    end
+    ms.ghosts = {}
+  end
+
+  for _, entry in ipairs(island.reactive_ghosts or {}) do
+    if entry and entry.ghost and entry.ghost.valid then
+      entry.ghost.destroy()
+    end
+  end
+  island.reactive_ghosts = {}
+
+  for _, reg in ipairs(get_island_scan_regions(island)) do
+    local ghosts = surface.find_entities_filtered({
+      force    = C.FACTION_NAME,
+      position = reg.pos,
+      radius   = reg.radius,
+      type     = { "entity-ghost", "item-request-proxy" }
+    })
+    for _, g in pairs(ghosts) do
+      if g.valid then g.destroy() end
+    end
+  end
+end
+
+-- Hard-switch logistic recall: pauses production/drills and clears requester/buffer slots
+-- so logistic robots finish their current carry and dock back into roboports.
+local function halt_island_logistics_and_production(surface, island)
+  if not (surface and surface.valid and island) then return end
+  island.mining_paused = true
+
+  local seen = {}
+  for _, reg in ipairs(get_island_scan_regions(island)) do
+    local machines = surface.find_entities_filtered({
+      force    = C.FACTION_NAME,
+      position = reg.pos,
+      radius   = reg.radius,
+      type     = { "assembling-machine", "furnace", "mining-drill", "lab" }
+    })
+    for _, ent in pairs(machines) do
+      if ent.valid then
+        local uid = ent.unit_number
+        if not uid or not seen[uid] then
+          if uid then seen[uid] = true end
+          ent.disabled_by_script = true
+        end
+      end
+    end
+
+    local containers = surface.find_entities_filtered({
+      force    = C.FACTION_NAME,
+      position = reg.pos,
+      radius   = reg.radius,
+      type     = "logistic-container"
+    })
+    for _, chest in pairs(containers) do
+      if chest.valid then
+        local uid = chest.unit_number
+        if not uid or not seen[uid] then
+          if uid then seen[uid] = true end
+          local mode = chest.prototype and chest.prototype.logistic_mode
+          if mode == "requester" or mode == "buffer" then
+            C.clear_requester_slots(chest)
+          end
+        end
+      end
+    end
+  end
+end
+
+-- Finds active `field-projector` anchors on the island (falling back to roboports if shields are gone).
+local function collect_evac_defense_anchors(surface, island)
+  local projectors = {}
+  local seen = {}
+
+  for _, reg in ipairs(get_island_scan_regions(island)) do
+    local found = surface.find_entities_filtered({
+      force    = C.FACTION_NAME,
+      name     = "field-projector",
+      position = reg.pos,
+      radius   = reg.radius
+    })
+    for _, p in pairs(found) do
+      if p.valid and p.unit_number and not seen[p.unit_number] then
+        seen[p.unit_number] = true
+        table.insert(projectors, p)
+      end
+    end
+  end
+
+  if #projectors > 0 then
+    return projectors, true
+  end
+
+  local ports = {}
+  for _, rp in ipairs(island.roboports or {}) do
+    if rp and rp.valid and rp.name ~= C.RELAY_NAME and rp.unit_number and not seen[rp.unit_number] then
+      seen[rp.unit_number] = true
+      table.insert(ports, rp)
+    end
+  end
+  return ports, false
+end
+
+-- Spawns Distractor + orbiting `aom-ai-destroyer` waves scaled to current attack intensity.
+local function dispatch_evac_combat_drones(surface, ai_force, island, tick, attacker_pos)
+  if not (surface and surface.valid and ai_force and ai_force.valid and island and island.evac) then
+    return 0
+  end
+
+  local evac = island.evac
+  local anchors, has_projectors = collect_evac_defense_anchors(surface, island)
+  if #anchors == 0 then
+    evac.overrun = true
+    evac.next_drone_tick = tick + C.EVAC_DRONE_IDLE_INTERVAL
+    return 0
+  end
+
+  local ref_pos = island.grid_origin or anchors[1].position
+  local alive_drones = surface.count_entities_filtered({
+    force    = C.FACTION_NAME,
+    type     = "combat-robot",
+    position = ref_pos,
+    radius   = 175
+  })
+
+  local intensity = math.max(1, math.min(C.EVAC_INTENSITY_MAX, math.floor((evac.intensity or 1) + 0.5)))
+  local under_active_fire = (tick - (evac.last_attack_tick or 0)) <= (30 * 60)
+
+  -- When the player has retreated, maintain a modest perimeter guard instead of max-cap waves
+  local target_cap = under_active_fire
+    and C.EVAC_MAX_COMBAT_ROBOTS
+    or  math.min(C.EVAC_MAX_COMBAT_ROBOTS, 8 + math.min(4, #anchors) * 3)
+
+  local headroom = target_cap - alive_drones
+  local cooldown = under_active_fire
+    and math.max(C.EVAC_DRONE_MIN_INTERVAL, C.EVAC_DRONE_BASE_INTERVAL - (intensity * 55))
+    or  C.EVAC_DRONE_IDLE_INTERVAL
+  evac.next_drone_tick = tick + cooldown
+
+  if headroom <= 0 then
+    return 0
+  end
+
+  local aim_pos = attacker_pos or evac.last_attacker_pos
+  if aim_pos then
+    table.sort(anchors, function(a, b)
+      return C.dist_sq(a.position, aim_pos) < C.dist_sq(b.position, aim_pos)
+    end)
+  end
+
+  local destroyer_name = C.entity_exists(C.EVAC_DESTROYER_NAME) and C.EVAC_DESTROYER_NAME or C.EVAC_DISTRACTOR_NAME
+  local distractor_ok  = C.entity_exists(C.EVAC_DISTRACTOR_NAME)
+
+  local wave_budget = under_active_fire
+    and math.min(headroom, 14 + intensity * 6)
+    or  math.min(headroom, 10)
+
+  -- Divide the wave across however many projectors exist (so 1-2 projectors still launch a thick cloud)
+  local per_anchor_budget      = math.max(4, math.ceil(wave_budget / #anchors))
+  local distractors_per_anchor = under_active_fire and math.max(2, math.floor(per_anchor_budget * 0.35)) or 1
+  local destroyers_per_anchor  = under_active_fire and math.max(4, math.ceil(per_anchor_budget * 0.65)) or 2
+  local spawned = 0
+
+  for _, anchor in ipairs(anchors) do
+    if spawned >= wave_budget then break end
+    if anchor and anchor.valid then
+      local apos = anchor.position
+      local base_ang = aim_pos
+        and math.atan2(aim_pos.y - apos.y, aim_pos.x - apos.x)
+        or  (math.random() * math.pi * 2)
+
+      -- 1. Spawn hovering Distractors out near the perimeter edge facing the attacker
+      if distractor_ok then
+        for i = 1, distractors_per_anchor do
+          if spawned >= wave_budget then break end
+          local spread = aim_pos
+            and (((i - (distractors_per_anchor + 1) * 0.5) * 0.45) + (math.random() - 0.5) * 0.25)
+            or  ((i / distractors_per_anchor) * math.pi * 2)
+          local ang = base_ang + spread
+          local dist = (has_projectors and 20 or 12) + math.random() * 6
+          local pos = {
+            x = apos.x + math.cos(ang) * dist,
+            y = apos.y + math.sin(ang) * dist
+          }
+          local bot = surface.create_entity({
+            name     = C.EVAC_DISTRACTOR_NAME,
+            position = pos,
+            force    = ai_force
+          })
+          if bot and bot.valid then
+            spawned = spawned + 1
+          end
+        end
+      end
+
+      -- 2. Spawn orbiting `aom-ai-destroyer` drones tethered directly to the projector/roboport
+      for i = 1, destroyers_per_anchor do
+        if spawned >= wave_budget then break end
+        local spread = aim_pos
+          and (((i - (destroyers_per_anchor + 1) * 0.5) * 0.55) + (math.random() - 0.5) * 0.30)
+          or  ((i / destroyers_per_anchor) * math.pi * 2)
+        local ang = base_ang + spread
+        local dist = 10 + math.random() * 6
+        local pos = {
+          x = apos.x + math.cos(ang) * dist,
+          y = apos.y + math.sin(ang) * dist
+        }
+        local bot = surface.create_entity({
+          name     = destroyer_name,
+          position = pos,
+          force    = ai_force,
+          target   = anchor
+        })
+        if bot and bot.valid then
+          spawned = spawned + 1
+        end
+      end
+    end
+  end
+
+  return spawned
+end
+
+-- Parallel Phase-1 deep scout: probes far beyond normal colonization range for a hidden fallback island.
+local function scout_evac_destination(surface, player_force, s, island)
+  if not (surface and surface.valid and player_force and player_force.valid and island and island.grid_origin) then
+    return nil
+  end
+
+  local s2 = s.stage2
+  local evac = island.evac
+  local home = island.grid_origin
+  evac.scout_attempts = (evac.scout_attempts or 0) + 1
+
+  -- Push outward away from the player's roboport centroid (or away from the attacker)
+  local repel_x, repel_y = home.x, home.y
+  local rports = surface.find_entities_filtered({ force = player_force, type = "roboport" })
+  local count = 0
+  local sum_x, sum_y = 0, 0
+  for _, rp in pairs(rports) do
+    if rp.valid and rp.name ~= C.RELAY_NAME then
+      sum_x = sum_x + rp.position.x
+      sum_y = sum_y + rp.position.y
+      count = count + 1
+    end
+  end
+  if count > 0 then
+    repel_x = sum_x / count
+    repel_y = sum_y / count
+  elseif evac.last_attacker_pos then
+    repel_x = evac.last_attacker_pos.x
+    repel_y = evac.last_attacker_pos.y
+  end
+
+  local away_ang = (home.x == repel_x and home.y == repel_y)
+    and (math.random() * math.pi * 2)
+    or  math.atan2(home.y - repel_y, home.x - repel_x)
+
+  local chunk_reqs = 0
+  local min_home_d2 = C.EVAC_SCOUT_MIN_ORIGIN_DIST * C.EVAC_SCOUT_MIN_ORIGIN_DIST
+  local num_angles = 10
+  local fallback = nil
+
+  local function is_valid_evac_site(origin, require_hidden)
+    if C.is_near_avoid_site(origin, s.avoid_sites) then return false end
+    if C.dist_sq(origin, home) < min_home_d2 then return false end
+
+    local chunk_pos = { x = math.floor(origin.x / 32), y = math.floor(origin.y / 32) }
+    if not surface.is_chunk_generated(chunk_pos) then
+      if chunk_reqs < C.EVAC_SCOUT_MAX_CHUNK_REQS then
+        surface.request_to_generate_chunks(origin, 3)
+        chunk_reqs = chunk_reqs + 1
+      end
+      return false
+    end
+
+    if require_hidden and player_force.is_chunk_visible(surface, chunk_pos) then
+      return false
+    end
+
+    if not C.is_solid_buildable_area(surface, origin, 24, 24) then return false end
+
+    for _, isl in ipairs((s2 and s2.islands) or {}) do
+      if isl.grid_origin and C.dist_sq(origin, isl.grid_origin) < (160 * 160) then
+        return false
+      end
+      if isl.evac and isl.evac.scout_origin and C.dist_sq(origin, isl.evac.scout_origin) < (160 * 160) then
+        return false
+      end
+    end
+
+    local player_near = surface.count_entities_filtered({
+      force    = C.PLAYER_FORCE,
+      position = origin,
+      radius   = C.EVAC_SCOUT_MIN_PLAYER_DIST
+    })
+    if player_near > 0 then return false end
+
+    return true
+  end
+
+  local rot_offset = ((evac.scout_attempts - 1) % num_angles) * (math.pi * 2 / num_angles)
+  for pass = 1, 2 do
+    local require_hidden = (pass == 1)
+    for _, dist in ipairs(C.EVAC_SCOUT_DISTANCES) do
+      for a = 0, num_angles - 1 do
+        local ang = away_ang + rot_offset + (a * (math.pi * 2 / num_angles))
+        local origin = {
+          x = math.floor(home.x + math.cos(ang) * dist),
+          y = math.floor(home.y + math.sin(ang) * dist)
+        }
+        if s.hub_origin then
+          origin.x = s.hub_origin.x + math.floor((origin.x - s.hub_origin.x) / s2_bps.TILE_SIZE + 0.5) * s2_bps.TILE_SIZE
+          origin.y = s.hub_origin.y + math.floor((origin.y - s.hub_origin.y) / s2_bps.TILE_SIZE + 0.5) * s2_bps.TILE_SIZE
+        end
+        if is_valid_evac_site(origin, require_hidden) then
+          if C.line_crosses_void(surface, home, origin) then
+            surface.request_to_generate_chunks(origin, 6)
+            return origin
+          elseif not fallback then
+            fallback = origin
+          end
+        end
+      end
+    end
+    if fallback then
+      surface.request_to_generate_chunks(fallback, 6)
+      return fallback
+    end
+  end
+
+  return nil
+end
+
+-- Phase 2 helper: builds the outside-in deconstruction queue (mining sites + outer production tiles).
+-- Holds back `drone_wing` and `robotics_array` tiles so roboports, storage, and shield cores stay online.
+local function build_evac_decon_zones(island)
+  local zones = {}
+  local origin = island.grid_origin or { x = 0, y = 0 }
+
+  for i, ms in ipairs(island.mining_sites or {}) do
+    if ms.center then
+      table.insert(zones, {
+        kind    = "mine",
+        center  = { x = ms.center.x, y = ms.center.y },
+        half    = 9.5,
+        dist2   = C.dist_sq(ms.center, origin),
+        ordered = false,
+        label   = "mine_" .. tostring(i)
+      })
+    end
+  end
+
+  for _, tile in ipairs(island.tiles or {}) do
+    if tile.center and tile.module ~= "drone_wing" and tile.module ~= "robotics_array" then
+      table.insert(zones, {
+        kind    = "tile",
+        center  = { x = tile.center.x, y = tile.center.y },
+        half    = 8.1,
+        dist2   = C.dist_sq(tile.center, origin),
+        ordered = false,
+        label   = tile.module or "tile"
+      })
+    end
+  end
+
+  -- Sort furthest-to-closest so construction bots sweep from the perimeter inward
+  table.sort(zones, function(a, b)
+    if a.dist2 ~= b.dist2 then
+      return a.dist2 > b.dist2
+    end
+    return a.kind == "mine" and b.kind ~= "mine"
+  end)
+
+  return zones
+end
+
+-- Marks minable, non-defense entities inside `zone` for AI construction-bot deconstruction.
+local function order_decon_for_zone(surface, ai_force, zone)
+  if not (surface and surface.valid and ai_force and ai_force.valid and zone and zone.center) then
+    return 0
+  end
+
+  local h = zone.half or 8.1
+  local found = surface.find_entities_filtered({
+    force = C.FACTION_NAME,
+    area  = {
+      { zone.center.x - h, zone.center.y - h },
+      { zone.center.x + h, zone.center.y + h }
+    }
+  })
+
+  local marked = 0
+  for _, ent in pairs(found) do
+    if ent.valid
+       and not C.IGNORED_STEALTH_ENTITIES[ent.name]
+       and not C.NON_BLOCKING_TYPES[ent.type]
+       and not PHASE2_PROTECTED_NAMES[ent.name]
+       and not PHASE2_PROTECTED_TYPES[ent.type]
+       and not ent.to_be_deconstructed() then
+      local proto = ent.prototype
+      local mp = proto and proto.mineable_properties
+      if mp and mp.minable then
+        if ent.order_deconstruction(ai_force) then
+          marked = marked + 1
+        end
+      end
+    end
+  end
+
+  zone.ordered = true
+  return marked
+end
+
+-- Phase 2 Cargo Triage: banks priority items from the island's logistic network into `evac.manifest`
+-- and prevents unfiltered construction storage from deadlocking without touching filtered ore chests.
+local function triage_island_cargo(island)
+  local evac = island and island.evac
+  if not (evac and evac.active) then return 0 end
+
+  local net = S2.get_island_logistic_network(island)
+  if not (net and net.valid) then return 0 end
+
+  evac.manifest = evac.manifest or {}
+  local banked = 0
+
+  -- 1. Pull every Priority Extract item out of the logistic network (all quality tiers) into `evac.manifest`
+  local contents = net.get_contents()
+  for _, stack in ipairs(contents or {}) do
+    local name = stack.name
+    local count = stack.count or 0
+    local quality = stack.quality or "normal"
+    if name and count > 0 and C.is_priority_evac_item(name) then
+      local ok, removed = pcall(function()
+        return net.remove_item({ name = name, count = count, quality = quality })
+      end)
+      if ok and removed and removed > 0 then
+        evac.manifest[name] = (evac.manifest[name] or 0) + removed
+        evac.manifest_total = (evac.manifest_total or 0) + removed
+        banked = banked + removed
+      end
+    end
+  end
+
+  -- 2. Storage-deadlock guard on unfiltered yellow chests (never touches filtered `drone_wing` ore chests)
+  local free_slots = 0
+  local valid_chests = {}
+  for _, c in ipairs(island.supply_chests or {}) do
+    if c and c.valid then
+      local inv = c.get_inventory(defines.inventory.chest)
+      if inv and inv.valid then
+        free_slots = free_slots + inv.count_empty_stacks()
+        table.insert(valid_chests, inv)
+      end
+    end
+  end
+
+  if #valid_chests > 0 and free_slots < C.EVAC_STORAGE_MIN_FREE_SLOTS then
+    for _, inv in ipairs(valid_chests) do
+      if free_slots >= C.EVAC_STORAGE_MIN_FREE_SLOTS then break end
+      for bulk_item, _ in pairs(C.EVAC_BULK_OVERFLOW_ITEMS) do
+        local qty = inv.get_item_count(bulk_item)
+        if qty > 0 then
+          inv.remove({ name = bulk_item, count = qty })
+          free_slots = free_slots + inv.count_empty_stacks()
+          if free_slots >= C.EVAC_STORAGE_MIN_FREE_SLOTS then break end
+        end
+      end
+    end
+  end
+
+  return banked
+end
+
+-- Counts entities still awaiting construction-bot pickup across the island.
+local function count_island_pending_decon(surface, island)
+  if not (surface and surface.valid and island) then return 0 end
+  local total = 0
+  local counted = {}
+  for _, reg in ipairs(get_island_scan_regions(island)) do
+    local marked = surface.find_entities_filtered({
+      force               = C.FACTION_NAME,
+      to_be_deconstructed = true,
+      position            = reg.pos,
+      radius              = reg.radius
+    })
+    for _, ent in pairs(marked) do
+      if ent.valid then
+        local uid = ent.unit_number
+        if not uid or not counted[uid] then
+          if uid then counted[uid] = true end
+          total = total + 1
+        end
+      end
+    end
+  end
+  return total
+end
+
+-- Hard-Switch Trigger: locks island into Evacuation Phase 1 immediately.
+function S2.begin_island_evacuation(s, island, tick, cause)
+  if not (s and island) then return false end
+  island.evac = island.evac or C.create_evac_state()
+  local evac = island.evac
+  if evac.active then return false end
+
+  local now = tick or game.tick
+  local surface = C.resolve_surface(s.hub_surface)
+  if not (surface and surface.valid) then return false end
+
+  evac.active              = true
+  evac.phase               = 1
+  evac.started_tick        = now
+  evac.phase_tick          = now
+  evac.last_attack_tick    = now
+  evac.last_ramp_tick      = now
+  evac.last_decay_tick     = now
+  evac.next_drone_tick     = now
+  evac.next_scout_tick     = now
+  evac.scout_attempts      = 0
+  evac.scout_origin        = nil
+  evac.overrun             = false
+  evac.manifest            = {}
+  evac.manifest_total      = 0
+  evac.decon_zones         = nil
+  evac.decon_cursor        = 1
+  evac.next_decon_tick     = 0
+  evac.decon_pending_count = 0
+  evac.ready_for_phase3    = false
+  island.alert_until_tick  = nil
+
+  -- Correlate opening combat robotics scale to the player's attack intensity so far
+  local initial = math.floor((island.attacked_count or 12) / 4) + math.floor((island.losses or 0) / 2)
+  evac.intensity = math.max(2, math.min(6, initial))
+
+  local attacker_pos = (cause and cause.valid) and { x = cause.position.x, y = cause.position.y } or nil
+  evac.last_attacker_pos = attacker_pos
+
+  -- Break trust & cease-fire so Distractors and Destroyers engage immediately
+  C.apply_trust_break(s)
+  if s.stage2 and not s.stage2.fed_verdict then
+    C.sever_player_siphon(s)
+  end
+  local ai_force = C.get_or_create_ai_force(s)
+
+  -- Hard-switch: wipe pending build ghosts & recall all logistics robots to roboports
+  clear_island_pending_ghosts(surface, island)
+  halt_island_logistics_and_production(surface, island)
+
+  -- Immediate Phase 1 opening combat drone screen around every shield generator
+  dispatch_evac_combat_drones(surface, ai_force, island, now, attacker_pos)
+
+  -- Kick off distant relocation scouting right away
+  local player_force = game.forces[C.PLAYER_FORCE]
+  if player_force and player_force.valid then
+    evac.scout_origin = scout_evac_destination(surface, player_force, s, island)
+    if not evac.scout_origin then
+      evac.next_scout_tick = now + C.EVAC_SCOUT_INTERVAL_TICKS
+    end
+  end
+
+  return true
+end
+
+-- Runs every Stage-2 poll cycle for any evacuating island (Phase 1 + Phase 2; Phases 3-4 hook here next).
+local function step_island_evacuation(s, island, tick)
+  local evac = island and island.evac
+  if not (evac and evac.active) then return end
+
+  local surface = C.resolve_surface(s.hub_surface)
+  local player_force = game.forces[C.PLAYER_FORCE]
+  if not (surface and surface.valid) then return end
+
+  local ai_force = C.get_or_create_ai_force(s)
+
+  -- 1. Decay intensity slowly if the player has backed off
+  if (tick - (evac.last_attack_tick or 0)) >= C.EVAC_INTENSITY_DECAY_TICKS
+     and (tick - (evac.last_decay_tick or 0)) >= C.EVAC_INTENSITY_DECAY_TICKS then
+    evac.intensity = math.max(1, (evac.intensity or 1) - 1)
+    evac.last_decay_tick = tick
+  end
+
+  -- 2. Maintain / escalate perimeter combat drone screen throughout Phases 1 & 2
+  if tick >= (evac.next_drone_tick or 0) then
+    dispatch_evac_combat_drones(surface, ai_force, island, tick, evac.last_attacker_pos)
+  end
+
+  -- 3. Parallel deep scouting until a distant fallback island is locked in
+  if not evac.scout_origin and player_force and player_force.valid and tick >= (evac.next_scout_tick or 0) then
+    evac.scout_origin = scout_evac_destination(surface, player_force, s, island)
+    if not evac.scout_origin then
+      evac.next_scout_tick = tick + C.EVAC_SCOUT_INTERVAL_TICKS
+    end
+  end
+
+  -- 4. Transition Phase 1 -> Phase 2 once logistics recall buffer elapses
+  if evac.phase == 1 and tick >= ((evac.started_tick or 0) + C.EVAC_PHASE2_DELAY_TICKS) then
+    evac.phase = 2
+    evac.phase_tick = tick
+    evac.decon_zones = build_evac_decon_zones(island)
+    evac.decon_cursor = 1
+    evac.next_decon_tick = tick
+  end
+
+  -- 5. Phase 2: Outside-in deconstruction waves + priority cargo triage
+  if evac.phase == 2 then
+    if not evac.decon_zones then
+      evac.decon_zones = build_evac_decon_zones(island)
+      evac.decon_cursor = 1
+    end
+
+    local zones = evac.decon_zones
+    if evac.decon_cursor <= #zones and tick >= (evac.next_decon_tick or 0) then
+      local end_idx = math.min(#zones, evac.decon_cursor + C.EVAC_DECON_ZONES_PER_WAVE - 1)
+      for idx = evac.decon_cursor, end_idx do
+        order_decon_for_zone(surface, ai_force, zones[idx])
+      end
+      evac.decon_cursor = end_idx + 1
+      evac.next_decon_tick = tick + C.EVAC_DECON_WAVE_INTERVAL
+    end
+
+    -- Continuously bank priority salvage out of storage chests so bots never stall
+    triage_island_cargo(island)
+
+    -- Track remaining exterior deconstruction work & Phase 3 readiness
+    local all_ordered = (evac.decon_cursor > #zones)
+    if all_ordered then
+      evac.decon_pending_count = count_island_pending_decon(surface, island)
+    end
+
+    local window_expired = tick >= ((evac.started_tick or 0) + C.EVAC_PHASE1_WINDOW_TICKS)
+    if evac.overrun or window_expired or (all_ordered and (evac.decon_pending_count or 0) <= 5) then
+      evac.ready_for_phase3 = true
     end
   end
 end
@@ -1100,7 +1810,7 @@ function S2.get_active_expanding_island(s)
   local s2 = s.stage2
   if not (s2 and s2.islands) then return nil end
   for _, isl in ipairs(s2.islands) do
-    if not isl.saturated then
+    if not isl.saturated and not (isl.evac and isl.evac.active) then
       return isl
     end
   end
@@ -1133,16 +1843,32 @@ function S2.step_stage2(s, tick)
   if not s2.active or #(s2.islands or {}) == 0 then return end
 
   local surface = C.resolve_surface(s.hub_surface)
+  local alert_stood_down = false
   for _, island in ipairs(s2.islands) do
-    reconcile_island_tiles(s, island, tick)
-    slot_island_agent1(surface, island)
-    step_island_mining(s, island)
-    step_island_regolith_reclaim(s, island, tick)
+    if island.evac and island.evac.active then
+      step_island_evacuation(s, island, tick)
+    else
+      if island.alert_until_tick and tick >= island.alert_until_tick then
+        island.alert_until_tick = nil
+        island.shield_pressure = 0
+        island.shield_pressure_steps = 0
+        alert_stood_down = true
+      end
+      reconcile_island_tiles(s, island, tick)
+      slot_island_agent1(surface, island)
+      step_island_mining(s, island)
+      step_island_regolith_reclaim(s, island, tick)
+    end
+  end
+
+  if alert_stood_down then
+    C.get_or_create_ai_force(s)
   end
 
   step_stage2_siphon_and_payback(s, tick)
   step_magnet_repulsion(s, tick)
 
+  local max_islands = C.MAX_STAGE2_ISLANDS + (s2.bonus_island_slots or 0)
   local active_island = S2.get_active_expanding_island(s)
   if active_island then
     local busy = false
@@ -1152,7 +1878,7 @@ function S2.step_stage2(s, tick)
     if not busy and tick >= (active_island.next_tile_tick or 0) then
       S2.advance_island_expansion(s, active_island, tick)
     end
-  elseif #(s2.islands or {}) < C.MAX_STAGE2_ISLANDS and not s2.pending_island then
+  elseif #(s2.islands or {}) < max_islands and not s2.pending_island then
     s2.pending_island = true
     s2.retry_island_tick = tick
   end
@@ -1249,6 +1975,349 @@ function S2.step_ai_bot_map_dots(s, tick)
       end
     end
   end
+end
+
+-- ===========================================================================
+-- ATTACK TRACKING, SHIELD WARNING SORTIES, REACTIVE PROJECTORS & ESCALATION
+-- ===========================================================================
+local function direction_toward(from_pos, to_pos)
+  local dx = to_pos.x - from_pos.x
+  local dy = to_pos.y - from_pos.y
+  if math.abs(dx) >= math.abs(dy) then
+    return (dx >= 0) and defines.direction.east or defines.direction.west
+  end
+  return (dy >= 0) and defines.direction.south or defines.direction.north
+end
+
+local function find_island_for_entity(s, entity)
+  local s2 = s and s.stage2
+  if not (s2 and s2.islands and entity and entity.valid) then
+    return nil, nil
+  end
+  if entity.surface.name ~= s.hub_surface then
+    return nil, nil
+  end
+  local pos = entity.position
+  for i, island in ipairs(s2.islands) do
+    if island.grid_origin and C.dist_sq(pos, island.grid_origin) <= (140 * 140) then
+      return island, i
+    end
+    for _, ms in ipairs(island.mining_sites or {}) do
+      if ms.center and C.dist_sq(pos, ms.center) <= (24 * 24) then
+        return island, i
+      end
+    end
+  end
+  return nil, nil
+end
+
+local function record_island_attack(island, entity)
+  island.attacked_units = island.attacked_units or {}
+  island.attacked_count = island.attacked_count or 0
+  local unit_id = entity.unit_number
+  if unit_id then
+    if island.attacked_units[unit_id] then
+      return false
+    end
+    island.attacked_units[unit_id] = true
+  end
+  island.attacked_count = island.attacked_count + 1
+  return true
+end
+
+local function ensure_island_item_stock(island, item_name, needed)
+  if not (island and item_name and needed and needed > 0 and C.item_exists(item_name)) then
+    return
+  end
+  local net = S2.get_island_logistic_network(island)
+  local have = (net and net.valid) and (net.get_item_count({ name = item_name, quality = "normal" }) or 0) or 0
+  if have < needed then
+    insert_into_island_storage(island, item_name, needed - have)
+  end
+end
+
+local function queue_reactive_projector(island, surface, force, hit_pos, cause, tick)
+  if island.evac and island.evac.active then return false end
+
+  island.last_projector_tick = island.last_projector_tick or 0
+  if tick - island.last_projector_tick < REACTIVE_PROJECTOR_COOLDOWN then
+    return false
+  end
+
+  island.reactive_projectors = island.reactive_projectors or 0
+  if island.reactive_projectors >= MAX_ISLAND_PROJECTORS then
+    return false
+  end
+
+  local attack_pos = (cause and cause.valid) and cause.position or hit_pos
+  local origin = island.grid_origin or hit_pos
+  local dir = direction_toward(origin, attack_pos)
+
+  local ox = 0
+  local oy = 0
+  if dir == defines.direction.north then
+    oy = -PROJECTOR_STANDOFF
+  elseif dir == defines.direction.south then
+    oy = PROJECTOR_STANDOFF
+  elseif dir == defines.direction.east then
+    ox = PROJECTOR_STANDOFF
+  else
+    ox = -PROJECTOR_STANDOFF
+  end
+
+  local desired = { x = hit_pos.x + ox, y = hit_pos.y + oy }
+  local spot = surface.find_non_colliding_position("field-projector", desired, 12, 2)
+  if not spot then
+    return false
+  end
+
+  local ghost = surface.create_entity({
+    name        = "entity-ghost",
+    inner_name  = "field-projector",
+    position    = spot,
+    direction   = dir,
+    force       = force,
+    raise_built = true
+  })
+  if not (ghost and ghost.valid) then
+    return false
+  end
+
+  island.last_projector_tick = tick
+  island.reactive_projectors = island.reactive_projectors + 1
+  island.reactive_ghosts = island.reactive_ghosts or {}
+  table.insert(island.reactive_ghosts, { ghost = ghost, stamped_tick = tick })
+  ensure_island_item_stock(island, "field-projector", 1)
+
+  local power_entities = s2_bps.attach_power_buses(surface, force, spot, 1)
+  local power_host = island.tiles and island.tiles[1]
+  if power_host then
+    power_host.power_entities = power_host.power_entities or {}
+    for _, pe in ipairs(power_entities or {}) do
+      table.insert(power_host.power_entities, pe)
+    end
+  end
+
+  return true
+end
+
+-- Pre-evacuation shield warning sortie around a specific attacked `field-projector`.
+local function dispatch_shield_warning_drones(surface, ai_force, island, projector, attacker_pos, tick, intensity)
+  if not (surface and surface.valid and ai_force and ai_force.valid and projector and projector.valid) then
+    return 0
+  end
+
+  local alive = surface.count_entities_filtered({
+    force    = C.FACTION_NAME,
+    type     = "combat-robot",
+    position = projector.position,
+    radius   = 80
+  })
+  local cap = math.min(C.EVAC_MAX_COMBAT_ROBOTS, 10 + intensity * 4)
+  local headroom = cap - alive
+  if headroom <= 0 then return 0 end
+
+  local destroyer_name = C.entity_exists(C.EVAC_DESTROYER_NAME) and C.EVAC_DESTROYER_NAME or C.EVAC_DISTRACTOR_NAME
+  local distractor_ok  = C.entity_exists(C.EVAC_DISTRACTOR_NAME)
+  local budget = math.min(headroom, 4 + intensity * 2)
+  local n_dist = distractor_ok and math.max(1, math.floor(budget * 0.35)) or 0
+  local n_dest = math.max(1, budget - n_dist)
+
+  local apos = projector.position
+  local base_ang = attacker_pos
+    and math.atan2(attacker_pos.y - apos.y, attacker_pos.x - apos.x)
+    or  (math.random() * math.pi * 2)
+  local spawned = 0
+
+  for i = 1, n_dist do
+    local ang = base_ang + ((i - (n_dist + 1) * 0.5) * 0.45) + (math.random() - 0.5) * 0.2
+    local dist = 20 + math.random() * 6
+    local bot = surface.create_entity({
+      name     = C.EVAC_DISTRACTOR_NAME,
+      position = { x = apos.x + math.cos(ang) * dist, y = apos.y + math.sin(ang) * dist },
+      force    = ai_force
+    })
+    if bot and bot.valid then spawned = spawned + 1 end
+  end
+
+  for i = 1, n_dest do
+    local ang = base_ang + ((i - (n_dest + 1) * 0.5) * 0.55) + (math.random() - 0.5) * 0.25
+    local dist = 10 + math.random() * 6
+    local bot = surface.create_entity({
+      name     = destroyer_name,
+      position = { x = apos.x + math.cos(ang) * dist, y = apos.y + math.sin(ang) * dist },
+      force    = ai_force,
+      target   = projector
+    })
+    if bot and bot.valid then spawned = spawned + 1 end
+  end
+
+  island.next_warning_drone_tick = tick + (8 * 60)
+  return spawned
+end
+
+-- Tracks cumulative dome energy drain & shield collapses as an early-warning & escalation driver.
+function S2.on_ai_shield_hit(s, projector, drained_j, buffer_j, attacker_pos, tick, collapsed)
+  if not (s and not s.abandoning and projector and projector.valid) then
+    return false
+  end
+  local island = find_island_for_entity(s, projector)
+  if not island then
+    return false
+  end
+
+  local now = tick or game.tick
+  local drain_frac = (buffer_j and buffer_j > 0 and drained_j and drained_j > 0)
+    and (drained_j / buffer_j) or 0
+  local aim_pos = attacker_pos and { x = attacker_pos.x, y = attacker_pos.y } or nil
+
+  -- Already evacuating: shield drain & collapses directly accelerate combat drone waves
+  if island.evac and island.evac.active then
+    local evac = island.evac
+    evac.last_attack_tick = now
+    if aim_pos then
+      evac.last_attacker_pos = aim_pos
+    end
+
+    local bump = (drain_frac * 5.0) + (collapsed and 3.0 or 0)
+    if bump > 0 then
+      evac.intensity = math.min(C.EVAC_INTENSITY_MAX, (evac.intensity or 1) + bump)
+      evac.last_ramp_tick = now
+    end
+
+    -- A shield collapsing triggers an immediate surge instead of waiting out the wave timer
+    if collapsed then
+      evac.next_drone_tick = now
+    end
+
+    if now >= (evac.next_drone_tick or 0) then
+      local ai_force = C.get_or_create_ai_force(s)
+      dispatch_evac_combat_drones(projector.surface, ai_force, island, now, evac.last_attacker_pos)
+    end
+    return true
+  end
+
+  -- Pre-evacuation: accumulate shield stress so domes act as an early warning
+  island.shield_pressure = (island.shield_pressure or 0) + drain_frac + (collapsed and 1.0 or 0)
+  island.last_shield_hit_tick = now
+
+  -- Convert every 25% of dome capacity drained into +1 island attack pressure (+4 on collapse)
+  local prev_steps = island.shield_pressure_steps or 0
+  local new_steps = math.floor(island.shield_pressure / 0.25)
+  if new_steps > prev_steps then
+    local delta = new_steps - prev_steps
+    island.shield_pressure_steps = new_steps
+    island.attacked_count = (island.attacked_count or 0) + delta
+    if s.player_signals then
+      s.player_signals.threat_score = (s.player_signals.threat_score or 0) + delta
+    end
+  end
+
+  -- Escalate straight into full Evacuation Phase 1 if sustained shield fire crosses threshold
+  if (island.attacked_count or 0) >= ISLAND_ATTACK_ABANDON_THRESHOLD then
+    S2.begin_island_evacuation(s, island, now, nil)
+    if aim_pos and island.evac then
+      island.evac.last_attacker_pos = aim_pos
+    end
+    return true
+  end
+
+  -- Scramble a local deterrent sortie once the player drains >=18% of a dome (or drops it)
+  if collapsed or island.shield_pressure >= 0.18 then
+    island.alert_until_tick = now + (45 * 60)
+    local ai_force = C.get_or_create_ai_force(s)
+    if collapsed or now >= (island.next_warning_drone_tick or 0) then
+      local warn_intensity = math.max(1, math.min(6, math.floor(island.shield_pressure * 3) + (collapsed and 2 or 0)))
+      dispatch_shield_warning_drones(projector.surface, ai_force, island, projector, aim_pos, now, warn_intensity)
+    end
+  end
+
+  if collapsed or drain_frac >= 0.15 then
+    queue_reactive_projector(island, projector.surface, projector.force, projector.position, nil, now)
+  end
+
+  return true
+end
+
+function S2.on_ai_damaged(s, entity, cause, tick)
+  if not (s and not s.abandoning and entity and entity.valid) then
+    return false
+  end
+  local island = find_island_for_entity(s, entity)
+  if not island then
+    return false
+  end
+
+  local now = tick or game.tick
+
+  -- Already evacuating: keep scaling combat drone pressure while player stays engaged
+  if island.evac and island.evac.active then
+    local evac = island.evac
+    evac.last_attack_tick = now
+    if cause and cause.valid then
+      evac.last_attacker_pos = { x = cause.position.x, y = cause.position.y }
+    end
+    if (now - (evac.last_ramp_tick or 0)) >= C.EVAC_DAMAGE_RAMP_COOLDOWN then
+      evac.intensity = math.min(C.EVAC_INTENSITY_MAX, (evac.intensity or 1) + 0.5)
+      evac.last_ramp_tick = now
+    end
+    if now >= (evac.next_drone_tick or 0) then
+      local ai_force = C.get_or_create_ai_force(s)
+      dispatch_evac_combat_drones(entity.surface, ai_force, island, now, evac.last_attacker_pos)
+    end
+    return true
+  end
+
+  local is_new_target = record_island_attack(island, entity)
+  if is_new_target and s.player_signals then
+    s.player_signals.threat_score = (s.player_signals.threat_score or 0) + 1
+    if s.stage2 and s.stage2.archetype == "peer" and s.player_signals.threat_score >= 20 then
+      C.get_or_create_ai_force(s)
+    end
+  end
+
+  if island.attacked_count >= ISLAND_ATTACK_ABANDON_THRESHOLD then
+    S2.begin_island_evacuation(s, island, now, cause)
+    return true
+  end
+
+  queue_reactive_projector(island, entity.surface, entity.force, entity.position, cause, now)
+  return true
+end
+
+function S2.on_island_entity_lost(s, entity, tick)
+  if not (s and not s.abandoning and entity and entity.valid) then
+    return false
+  end
+  local island = find_island_for_entity(s, entity)
+  if not island then
+    return false
+  end
+
+  local now = tick or game.tick
+  record_island_attack(island, entity)
+  island.losses = (island.losses or 0) + 1
+
+  -- Already evacuating: building deaths spike combat drone intensity aggressively
+  if island.evac and island.evac.active then
+    local evac = island.evac
+    evac.last_attack_tick = now
+    evac.intensity = math.min(C.EVAC_INTENSITY_MAX, (evac.intensity or 1) + 1.5)
+    evac.last_ramp_tick = now
+    if now >= (evac.next_drone_tick or 0) then
+      local ai_force = C.get_or_create_ai_force(s)
+      dispatch_evac_combat_drones(entity.surface, ai_force, island, now, evac.last_attacker_pos)
+    end
+    return true
+  end
+
+  if island.attacked_count >= ISLAND_ATTACK_ABANDON_THRESHOLD then
+    S2.begin_island_evacuation(s, island, now, nil)
+    return true
+  end
+
+  queue_reactive_projector(island, entity.surface, entity.force, entity.position, nil, now)
+  return true
 end
 
 return S2

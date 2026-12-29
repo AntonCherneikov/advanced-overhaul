@@ -522,7 +522,12 @@ data:extend({
     icon_size = 256,
     flags = {"placeable-neutral", "placeable-player", "player-creation"},
     minable = {mining_time = 0.6, result = "planetary-field-projector"},
-    max_health = 1000,
+    max_health = 4000,
+	resistances = {
+      {type = "fire", percent = 100},
+      {type = "physical", percent = 50},
+      {type = "explosion", percent = 50}
+    },
     corpse = "big-remnants",
     dying_explosion = "big-explosion",
     damaged_trigger_effect = hit_effects.entity(),
@@ -654,6 +659,48 @@ data:extend({
     resistances = {
       {type = "fire", percent = 100},
       {type = "explosion", percent = 20}
+    },
+    pictures = {
+      single = util.empty_sprite(),
+      straight_vertical = util.empty_sprite(),
+      straight_horizontal = util.empty_sprite(),
+      corner_right_down = util.empty_sprite(),
+      corner_left_down = util.empty_sprite(),
+      t_up = util.empty_sprite(),
+      ending_right = util.empty_sprite(),
+      ending_left = util.empty_sprite()
+    }
+  },
+  -- Invisible 3x3 proxy ring segment spawned around AI planetary field-projector domes (68 segments = 360° r=32 rim)
+  {
+    type = "wall",
+    name = "field-projector-dome-segment",
+    icon = "__advanced-orbital-manufacturing__/graphics/icons/field-projector.png",
+    icon_size = 256,
+    flags = {
+      "placeable-off-grid",
+      "not-on-map",
+      "not-blueprintable",
+      "not-deconstructable",
+      "not-flammable",
+      "not-repairable",
+      "no-automated-item-removal",
+      "no-automated-item-insertion"
+    },
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    selectable_in_game = false,
+   is_military_target = true,
+    max_health = 50000,
+    overkill_fraction = 1e6,
+    collision_box = {{-1.45, -1.45}, {1.45, 1.45}},
+    selection_box = {{-1.45, -1.45}, {1.45, 1.45}},
+	collision_mask = { layers = {} },
+    damaged_trigger_effect = hit_effects.entity(),
+    resistances = {
+      {type = "fire", percent = 100},
+      {type = "physical", percent = 50},
+      {type = "explosion", percent = 50}
     },
     pictures = {
       single = util.empty_sprite(),
@@ -1182,3 +1229,4 @@ data:extend({
     }
   }
 })
+

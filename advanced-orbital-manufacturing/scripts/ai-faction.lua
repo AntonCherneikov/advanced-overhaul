@@ -119,6 +119,14 @@ function F.on_removed(entity)
     C.get_or_create_ai_force(s)
   end
 
+  -- Route Stage-2 island removals FIRST so overlap with the old Stage-1 hub never triggers `abandon_hub`
+  if is_ai and s.stage2 and s.stage2.active and S2.on_island_entity_lost then
+    if S2.on_island_entity_lost(s, entity, game.tick) then
+      return
+    end
+  end
+
+  -- Once Stage 2 is active, losing the old Stage-1 siphon/offering chest severs the siphon without wiping Stage-2 islands
   if is_req or is_off then
     if is_req then
       s.last_req_pos = { x = entity.position.x, y = entity.position.y }
@@ -126,11 +134,19 @@ function F.on_removed(entity)
     else
       s.offering_chest = nil
     end
-    C.abandon_hub(s, game.tick)
+    if s.stage2 and s.stage2.active then
+      C.apply_trust_break(s)
+      C.sever_player_siphon(s)
+      C.get_or_create_ai_force(s)
+    else
+      C.abandon_hub(s, game.tick)
+    end
     return
   end
 
-  if s.hub_origin and entity.surface.name == s.hub_surface
+  -- Stage-1 hub abandonment only runs before Stage 2 is active
+  if s.hub_origin and not (s.stage2 and s.stage2.active)
+     and entity.surface.name == s.hub_surface
      and C.dist_sq(entity.position, s.hub_origin) <= (48 * 48) then
     s.hub_losses = (s.hub_losses or 0) + 1
     if C.is_critical_hub_entity(entity.name) or s.hub_losses >= C.ABANDON_LOSS_THRESHOLD then
@@ -138,28 +154,21 @@ function F.on_removed(entity)
       return
     end
   end
+end
 
-  if s.stage2 and s.stage2.islands and entity.surface.name == s.hub_surface then
-    for i, island in ipairs(s.stage2.islands) do
-      local hit_island = island.grid_origin and C.dist_sq(entity.position, island.grid_origin) <= (140 * 140)
-      if not hit_island then
-        for _, ms in ipairs(island.mining_sites or {}) do
-          if ms.center and C.dist_sq(entity.position, ms.center) <= (24 * 24) then
-            hit_island = true
-            break
-          end
-        end
-      end
-      if hit_island then
-        island.losses = (island.losses or 0) + 1
-        if C.is_critical_hub_entity(entity.name) or island.losses >= C.ABANDON_LOSS_THRESHOLD then
-          C.abandon_island(s, i, game.tick, false)
-          return
-        end
-        break
-      end
-    end
+function F.on_ai_damaged(entity, cause, tick)
+  local s = storage.ai_faction
+  if not (s and entity and entity.valid) or s.abandoning then return end
+  if not (entity.force and entity.force.valid and entity.force.name == C.FACTION_NAME) then return end
+  if s.stage2 and s.stage2.islands then
+    S2.on_ai_damaged(s, entity, cause, tick or game.tick)
   end
+end
+
+function F.on_ai_shield_hit(projector, drained_j, buffer_j, attacker_pos, tick, collapsed)
+  local s = storage.ai_faction
+  if not (s and S2.on_ai_shield_hit) then return end
+  S2.on_ai_shield_hit(s, projector, drained_j, buffer_j, attacker_pos, tick, collapsed)
 end
 
 function F.on_tick(event)
@@ -401,6 +410,30 @@ if not remote.interfaces["aom_ai_faction"] then
       game.print(string.format("[AI Faction] Deployed %d/%d Stage-2 step(s)%s.", deployed, n, suffix))
     end,
 
+	force_evac = function(island_idx, forced_intensity)
+      local s = C.ensure_storage()
+      local isl = s.stage2 and s.stage2.islands and s.stage2.islands[tonumber(island_idx) or 1]
+      if not isl then
+        game.print("[AI Faction] No Stage-2 island found.")
+        return
+      end
+      local p = game.players[1]
+      local cause = (p and p.valid and p.character and p.character.valid) and p.character or nil
+      if forced_intensity then
+        isl.attacked_count = math.max(isl.attacked_count or 0, tonumber(forced_intensity) * 4)
+      end
+      S2.begin_island_evacuation(s, isl, game.tick, cause)
+      if not cause and p and p.valid and isl.evac then
+        isl.evac.last_attacker_pos = { x = p.position.x, y = p.position.y }
+      end
+      local ev = isl.evac
+      local scout_str = ev.scout_origin
+        and string.format("[gps=%.0f,%.0f,%s]", ev.scout_origin.x, ev.scout_origin.y, s.hub_surface)
+        or "scouting..."
+      game.print(string.format("[AI Faction] Island #%d entered Evacuation Phase %d (intensity=%.1f) | Fallback: %s",
+        isl.id, ev.phase, ev.intensity, scout_str))
+    end,
+	
     -- Forces colonization of an additional Terminus island right away (for testing)
     force_new_island = function()
       local s = C.ensure_storage()

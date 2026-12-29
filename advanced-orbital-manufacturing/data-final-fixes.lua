@@ -268,3 +268,26 @@ for _, t in ipairs(DARK_TRIM_TYPES) do
     end
   end
 end
+
+-- Prevent Tier-3 rocket interception (proj.destroy) from locking out Spacebar/turret targeting
+local SHIELDABLE_BUILDING_TYPES = {
+  "assembling-machine", "furnace", "mining-drill", "roboport",
+  "electric-pole", "logistic-container", "container", "inserter",
+  "pipe", "pipe-to-ground", "storage-tank", "pump",
+  "transport-belt", "underground-belt", "splitter", "heat-pipe",
+  "accumulator", "solar-panel", "generator", "fusion-reactor",
+  "fusion-generator", "reactor", "beacon", "lab",
+  "ammo-turret", "electric-turret", "fluid-turret", "artillery-turret",
+  "wall", "gate", "electric-energy-interface"
+}
+
+for _, cat in ipairs(SHIELDABLE_BUILDING_TYPES) do
+  local group = data.raw[cat]
+  if type(group) == "table" then
+    for _, proto in pairs(group) do
+      if proto.max_health then
+        proto.overkill_fraction = 1e6
+      end
+    end
+  end
+end

@@ -52,6 +52,89 @@ C.MAX_TILES_PER_ISLAND        = 44           -- Max 16x16 tiles per island befor
 C.MAX_ISLAND_HALF_SPAN        = 7            -- Max grid cell offset (±7 = 240x240 island scan span)
 C.MAX_MINING_SITES_PER_ISLAND = 5            -- Max `terminus-ice` mines per island
 
+-- Stage 2 Evacuation (Trigger + Phase 1 Combat Screen & Distant Scouting)
+C.EVAC_DISTRACTOR_NAME        = "distractor"
+C.EVAC_DESTROYER_NAME         = "aom-ai-destroyer"
+C.EVAC_MAX_COMBAT_ROBOTS      = 48           -- Hard cap on live combat robots per evacuating island
+C.EVAC_DRONE_BASE_INTERVAL    = 15 * 60      -- 15s base wave interval (scales down to 6s under heavy fire)
+C.EVAC_DRONE_MIN_INTERVAL     = 6 * 60       -- 6s minimum interval at max intensity
+C.EVAC_DRONE_IDLE_INTERVAL    = 30 * 60      -- 30s light guard maintenance when player backs off
+C.EVAC_INTENSITY_MAX          = 10
+C.EVAC_INTENSITY_DECAY_TICKS  = 20 * 60      -- Decay 1 intensity every 20s without attacks (floor 1)
+C.EVAC_DAMAGE_RAMP_COOLDOWN   = 2 * 60       -- Throttle damage-based intensity bumps to 1x per 2s
+C.EVAC_SCOUT_INTERVAL_TICKS   = 15 * 60      -- Probe for distant fallback island every 15s
+C.EVAC_SCOUT_DISTANCES        = { 288, 352, 416, 480, 544 }
+C.EVAC_SCOUT_MIN_ORIGIN_DIST  = 240          -- Min distance from evacuating island
+C.EVAC_SCOUT_MIN_PLAYER_DIST  = 160          -- Min distance from player structures
+C.EVAC_SCOUT_MAX_CHUNK_REQS   = 4            -- Cap new chunk requests per scout cycle (UPS safety)
+C.EVAC_PHASE1_WINDOW_TICKS    = 7 * 60 * 60  -- 7-minute evacuation/defense window (used by Phases 2-4)
+
+-- Phase 2 Outside-In Deconstruction & Cargo Triage tuning
+C.EVAC_PHASE2_DELAY_TICKS     = 15 * 60      -- 15s after trigger for logistic bots to dock
+C.EVAC_DECON_WAVE_INTERVAL    = 10 * 60      -- Order next outer batch every 10s
+C.EVAC_DECON_ZONES_PER_WAVE   = 2            -- 2 outer tiles/mines per wave
+C.EVAC_STORAGE_MIN_FREE_SLOTS = 16           -- Keep >=16 free slots in unfiltered chests to prevent bot stall
+
+-- Bulk raw items intentionally left behind (lootable in Phase 4; purged only if unfiltered chests jam)
+C.EVAC_BULK_OVERFLOW_ITEMS = {
+  ["regolith"]          = true,
+  ["ice"]               = true,
+  ["clathrate-hydrate"] = true,
+  ["stone"]             = true,
+  ["carbon"]            = true,
+  ["iron-ore"]          = true,
+  ["copper-ore"]        = true
+}
+
+-- High-value hardware, modules, datasets & machines banked into `evac.manifest` during Phase 2
+C.EVAC_PRIORITY_ITEMS = {
+  -- AI Agents
+  ["ai-agent-1"]                    = true,
+  ["ai-agent-2"]                    = true,
+  ["ai-agent-3-aligned"]            = true,
+  ["ai-agent-3-unaligned"]          = true,
+  -- Cybernetic sub-parts & storage media
+  ["solid-state-storage-matrix"]    = true,
+  ["depleted-storage-matrix"]       = true,
+  ["diamond-substrate-storage"]     = true,
+  ["neural-bus-interconnect"]       = true,
+  ["controller-chassis"]            = true,
+  ["neural-routing-matrix"]         = true,
+  ["moe-routing-matrix"]            = true,
+  ["quantum-processor"]             = true,
+  ["superconductor"]                = true,
+  ["supercapacitor"]                = true,
+  ["promethium-plate"]              = true,
+  ["purified-silicon-wafer"]        = true,
+  -- Core AOM & Space-Age buildings + bots
+  ["compute-array"]                 = true,
+  ["orbital-research-laboratory"]   = true,
+  ["aom-ai-orbital-lab"]            = true,
+  ["radiative-thermal-manifold"]    = true,
+  ["field-projector"]               = true,
+  ["planetary-field-projector"]     = true,
+  ["pulse-discharge-accumulator"]   = true,
+  ["advanced-roboport"]             = true,
+  ["roboport"]                      = true,
+  ["fusion-reactor"]                = true,
+  ["fusion-generator"]              = true,
+  ["electromagnetic-plant"]         = true,
+  ["foundry"]                       = true,
+  ["cryogenic-plant"]               = true,
+  ["big-mining-drill"]              = true,
+  ["crusher"]                       = true,
+  ["chemical-plant"]                = true,
+  ["assembling-machine-3"]          = true,
+  ["beacon"]                        = true,
+  ["accumulator"]                   = true,
+  ["construction-robot"]            = true,
+  ["logistic-robot"]                = true,
+  ["speed-module-3"]                = true,
+  ["productivity-module-3"]         = true,
+  ["efficiency-module-3"]           = true,
+  ["quality-module-3"]              = true
+}
+
 -- Ion-Beam spire splitting & rotation tuning (max 2 tiles past any `ion_beam_gen` base)
 C.ALLOW_ION_SPIRE_ROTATION    = true         -- Allow Ion-Beam spires to aim N/E/S/W around coastlines
 C.ION_CHIPS_SPIRE_LENGTH      = 1            -- Wafer-implantation tiles past the 2nd ion_beam_gen base (1 or 2)
@@ -219,9 +302,11 @@ C.THREAT_BUILD_TYPES = {
 }
 
 C.IGNORED_STEALTH_ENTITIES = {
-  [C.RELAY_NAME]        = true,
-  ["aom-ai-power-bus"]  = true,
-  ["aom-ai-power-pole"] = true
+  [C.RELAY_NAME]                        = true,
+  ["aom-ai-power-bus"]                  = true,
+  ["aom-ai-power-pole"]                 = true,
+  ["field-projector-dome-segment"]      = true,
+  ["planetary-field-projector-segment"] = true
 }
 
 C.NON_BLOCKING_TYPES = {
@@ -280,6 +365,10 @@ function C.item_exists(name)
   return prototypes and prototypes.item and prototypes.item[name] ~= nil
 end
 
+function C.entity_exists(name)
+  return prototypes and prototypes.entity and prototypes.entity[name] ~= nil
+end
+
 function C.matches_ghost_base(entity_name, base_name)
   if entity_name == base_name then return true end
   local prefix = base_name .. "-aom-"
@@ -294,6 +383,18 @@ function C.is_critical_hub_entity(entity_name)
     end
   end
   return false
+end
+
+function C.is_priority_evac_item(item_name)
+  if not item_name or C.EVAC_BULK_OVERFLOW_ITEMS[item_name] then
+    return false
+  end
+  if C.EVAC_PRIORITY_ITEMS[item_name] then
+    return true
+  end
+  return item_name:find("-dataset", 1, true) ~= nil
+      or item_name:find("-controller-", 1, true) ~= nil
+      or item_name:sub(1, 9) == "ai-agent-"
 end
 
 function C.is_protected_neutral_entity(name)
@@ -452,6 +553,32 @@ end
 -- ===========================================================================
 -- STORAGE & FORCE HELPERS
 -- ===========================================================================
+function C.create_evac_state()
+  return {
+    active              = false,
+    phase               = 0,     -- 0=idle, 1=combat screen + scout, 2=decon + triage, 3=breakout, 4=liftoff
+    started_tick        = 0,
+    phase_tick          = 0,
+    intensity           = 0,     -- Adaptive combat pressure (1..10)
+    last_attack_tick    = 0,
+    last_ramp_tick      = 0,
+    last_decay_tick     = 0,
+    next_drone_tick     = 0,
+    next_scout_tick     = 0,
+    scout_attempts      = 0,
+    scout_origin        = nil,   -- { x = n, y = n } distant destination found in Phase 1
+    last_attacker_pos   = nil,   -- { x = n, y = n }
+    overrun             = false, -- Set true if all projectors & roboports fall
+    manifest            = {},    -- [item_name] = count (Phase 2/3 priority salvage)
+    manifest_total      = 0,
+    decon_zones         = nil,   -- Sorted outside-in list of { kind, center, radius, ordered, label }
+    decon_cursor        = 1,
+    next_decon_tick     = 0,
+    decon_pending_count = 0,
+    ready_for_phase3    = false
+  }
+end
+
 function C.create_stage2_state()
   return {
     active              = false,
@@ -464,6 +591,8 @@ function C.create_stage2_state()
     next_island_id      = 1,
     next_siphon_tick    = 0,
     payback_credit      = 0,
+    colonize_speed_mult = 1.0,    -- Escalated by Phase 3 panic diaspora
+    bonus_island_slots  = 0,      -- Extra island slots unlocked on overrun diaspora
     islands             = {}      -- Array of island records
   }
 end
@@ -487,7 +616,8 @@ function C.create_island_record(id, origin)
     saturated            = false,
     next_reclaim_tick    = 0,
     reclaimed_drives     = 0,
-    losses               = 0
+    losses               = 0,
+    evac                 = C.create_evac_state()
   }
 end
 
@@ -558,7 +688,7 @@ function C.ensure_storage()
     }
   }
 
-  -- Safe migration for saves created before multi-island Stage 2 / 2.5 existed
+  -- Safe migration for saves created before multi-island Stage 2 / 2.5 / Evacuation existed
   local s = storage.ai_faction
   s.bp_requester_chests   = s.bp_requester_chests or {}
   s.bridge_inserters      = s.bridge_inserters or {}
@@ -604,17 +734,40 @@ function C.ensure_storage()
       s2.next_island_id = 2
     end
   end
-  s2.next_island_id   = s2.next_island_id or (#s2.islands + 1)
-  s2.next_siphon_tick = s2.next_siphon_tick or 0
-  s2.payback_credit   = s2.payback_credit or 0
+  s2.next_island_id      = s2.next_island_id or (#s2.islands + 1)
+  s2.next_siphon_tick    = s2.next_siphon_tick or 0
+  s2.payback_credit      = s2.payback_credit or 0
+  s2.colonize_speed_mult = s2.colonize_speed_mult or 1.0
+  s2.bonus_island_slots  = s2.bonus_island_slots or 0
   for _, isl in ipairs(s2.islands or {}) do
     isl.ice_search_ring      = isl.ice_search_ring or 1
     isl.next_reclaim_tick    = isl.next_reclaim_tick or 0
     isl.reclaimed_drives     = isl.reclaimed_drives or 0
     isl.last_clathrate_count = isl.last_clathrate_count or 0
+	isl.evac.manifest            = isl.evac.manifest or {}
+    isl.evac.manifest_total      = isl.evac.manifest_total or 0
+    isl.evac.decon_cursor        = isl.evac.decon_cursor or 1
+    isl.evac.next_decon_tick     = isl.evac.next_decon_tick or 0
+    isl.evac.decon_pending_count = isl.evac.decon_pending_count or 0
+    if isl.evac.ready_for_phase3 == nil then isl.evac.ready_for_phase3 = false end
+    if not isl.evac then
+      isl.evac = C.create_evac_state()
+    end
   end
   s.abandoning = false
   return s
+end
+
+function C.has_evacuating_island(s)
+  local s2 = s and s.stage2
+  if not (s2 and s2.islands) then return false end
+  local now = game and game.tick or 0
+  for _, isl in ipairs(s2.islands) do
+    if (isl.evac and isl.evac.active) or (isl.alert_until_tick and now < isl.alert_until_tick) then
+      return true
+    end
+  end
+  return false
 end
 
 function C.ensure_ai_active_research(ai_force)
@@ -647,10 +800,11 @@ function C.get_or_create_ai_force(s)
   ai_force.custom_color = { r = 0.35, g = 0.85, b = 0.95, a = 1.0 }
   if player_force and player_force.valid then
     local hostile_peer = s and s.stage2 and s.stage2.archetype == "peer" and (s.player_signals.threat_score or 0) >= 20
+    local hostile = hostile_peer or C.has_evacuating_island(s)
     ai_force.set_friend(player_force, false)
     player_force.set_friend(ai_force, false)
-    ai_force.set_cease_fire(player_force, not hostile_peer)
-    player_force.set_cease_fire(ai_force, not hostile_peer)
+    ai_force.set_cease_fire(player_force, not hostile)
+    player_force.set_cease_fire(ai_force, not hostile)
     ai_force.share_chart = false
   end
 
@@ -950,6 +1104,12 @@ function C.destroy_island_entities(island)
       if g and g.valid then g.destroy() end
     end
   end
+  for _, entry in ipairs(island.reactive_ghosts or {}) do
+    if entry and entry.ghost and entry.ghost.valid then
+      entry.ghost.destroy()
+    end
+  end
+  island.reactive_ghosts = {}
 end
 
 function C.collect_all_stage2_wipe_centers(s)
@@ -1026,6 +1186,7 @@ function C.abandon_island(s, island_idx, tick, is_magnet_packup)
   s2.pending_island    = true
   s2.retry_island_tick = (tick or game.tick) + (is_magnet_packup and (3 * 60 * 60) or C.DISRUPT_COOLDOWN)
   s.abandoning         = false
+  C.get_or_create_ai_force(s)
 end
 
 function C.abandon_hub(s, tick, is_magnet_packup)
@@ -1108,6 +1269,7 @@ function C.abandon_hub(s, tick, is_magnet_packup)
     s.stage2.retry_island_tick = s.disrupt_until_tick
   end
   s.abandoning            = false
+  C.get_or_create_ai_force(s)
 end
 
 function C.clear_ai_bot_map_dots(s)
