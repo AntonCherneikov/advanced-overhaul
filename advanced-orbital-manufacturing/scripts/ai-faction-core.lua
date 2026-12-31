@@ -47,6 +47,16 @@ C.STAGE2_CON_BOTS_PER_PORT    = 15           -- 4 roboports * 15 = 60 constructi
 C.STAGE2_LOG_BOTS_PER_PORT    = 50           -- 4 roboports * 50 = 200 logistic bots / Drone Wing
 C.MAGNET_REPEL_RADIUS         = 84           -- Same-Pole Magnet packs up if player gets this close
 
+-- Same-Pole Magnet rapid bot pack-up tuning (peaceful unless fired upon)
+C.MAGNET_SPAWN_GRACE_TICKS    = 30 * 60      -- 30s grace before a newly relocated Magnet island re-triggers on radar
+C.MAGNET_DECON_ZONES_PER_WAVE = 8            -- Sweep 8 outer tiles/mines per 5s poll for fast outside-in pack-up
+C.MAGNET_DECON_WAVE_INTERVAL  = 5 * 60       -- Every poll cycle (5s)
+C.MAGNET_EVAC_WINDOW_TICKS    = 90 * 60      -- Max 90s Phase 2 strip-down before Phase 3 breakout
+C.MAGNET_REARGUARD_TICKS      = 20 * 60      -- Max 20s to pull outer roboports/shields before lift-off
+C.MAGNET_SCOUT_INTERVAL_TICKS = 5 * 60       -- Retry distant hidden-site scouting every 5s
+C.MAGNET_BOOST_CON_BOTS       = 45           -- Top up each roboport to 45 construction bots for rapid teardown
+C.MAGNET_BOOST_CON_BOTS_CAP   = 240          -- Hard cap on extra bots added per island (UPS safety)
+
 C.MAX_STAGE2_ISLANDS          = 3            -- Max separate Terminus islands colonized in Stage 2
 C.MAX_TILES_PER_ISLAND        = 44           -- Max 16x16 tiles per island before hopping (or coast-full)
 C.MAX_ISLAND_HALF_SPAN        = 7            -- Max grid cell offset (±7 = 240x240 island scan span)
@@ -74,6 +84,41 @@ C.EVAC_PHASE2_DELAY_TICKS     = 15 * 60      -- 15s after trigger for logistic b
 C.EVAC_DECON_WAVE_INTERVAL    = 10 * 60      -- Order next outer batch every 10s
 C.EVAC_DECON_ZONES_PER_WAVE   = 2            -- 2 outer tiles/mines per wave
 C.EVAC_STORAGE_MIN_FREE_SLOTS = 16           -- Keep >=16 free slots in unfiltered chests to prevent bot stall
+
+-- Phase 3 (Breakout / Overrun Diaspora) & Phase 4 (Lift-Off & Lootable Ruins)
+C.EVAC_PHASE3_REARGUARD_TICKS   = 45 * 60    -- Max 45s to pack rear-guard shields & outer roboports
+C.EVAC_PHASE3_CHUNK_WAIT_TICKS  = 15 * 60    -- Extra grace window for fallback chunk generation
+C.EVAC_DIASPORA_MIN_ISLANDS     = 2          -- Panic diaspora queues 2-3 new secret islands
+C.EVAC_DIASPORA_MAX_ISLANDS     = 3
+C.EVAC_DIASPORA_STAGGER_TICKS   = 20 * 60    -- Stagger diaspora landings by 20s to protect UPS
+C.EVAC_DIASPORA_DISTANCES       = { 384, 448, 512, 576, 640 } -- Max standoff band (12-20 chunks)
+C.EVAC_BONUS_SLOTS_PER_OVERRUN  = 2          -- +2 max islands per crushed base
+C.EVAC_MAX_BONUS_ISLANDS        = 4          -- Raises island cap cleanly (3 -> 7)
+C.EVAC_SPEED_MULT_STEP          = 0.35       -- +35% colonization speed per crushed island
+C.EVAC_MAX_COLONIZE_SPEED_MULT  = 2.75       -- Hard ceiling on late-game expansion acceleration
+C.EVAC_RUIN_SWEEP_RADIUS        = 176        -- Covers full island grid + outer mining/shields
+C.EVAC_AVOID_SITE_RADIUS        = 192        -- 6-chunk crater blacklist after Phase 4 lift-off
+
+-- Entities torn down during Phase 3 rear-guard (innermost core roboport + storage chests stay last)
+C.EVAC_REARGUARD_NAMES = {
+  ["field-projector"]           = true,
+  ["planetary-field-projector"] = true,
+  ["laser-turret"]              = true,
+  ["tesla-turret"]              = true,
+  ["gun-turret"]                = true
+}
+
+-- Hidden infrastructure & shield hardware destroyed cleanly in Phase 4 (never flipped to neutral loot)
+C.EVAC_DESTROY_ON_LIFTOFF = {
+  [C.RELAY_NAME]                             = true,
+  ["aom-ai-power-bus"]                       = true,
+  ["aom-ai-power-pole"]                      = true,
+  ["field-projector"]                        = true,
+  ["planetary-field-projector"]              = true,
+  ["field-projector-dome-segment"]           = true,
+  ["planetary-field-projector-segment"]      = true,
+  ["planetary-field-projector-dome-segment"] = true
+}
 
 -- Bulk raw items intentionally left behind (lootable in Phase 4; purged only if unfiltered chests jam)
 C.EVAC_BULK_OVERFLOW_ITEMS = {
@@ -302,11 +347,12 @@ C.THREAT_BUILD_TYPES = {
 }
 
 C.IGNORED_STEALTH_ENTITIES = {
-  [C.RELAY_NAME]                        = true,
-  ["aom-ai-power-bus"]                  = true,
-  ["aom-ai-power-pole"]                 = true,
-  ["field-projector-dome-segment"]      = true,
-  ["planetary-field-projector-segment"] = true
+  [C.RELAY_NAME]                             = true,
+  ["aom-ai-power-bus"]                       = true,
+  ["aom-ai-power-pole"]                      = true,
+  ["field-projector-dome-segment"]           = true,
+  ["planetary-field-projector-segment"]      = true,
+  ["planetary-field-projector-dome-segment"] = true
 }
 
 C.NON_BLOCKING_TYPES = {
@@ -395,6 +441,16 @@ function C.is_priority_evac_item(item_name)
   return item_name:find("-dataset", 1, true) ~= nil
       or item_name:find("-controller-", 1, true) ~= nil
       or item_name:sub(1, 9) == "ai-agent-"
+end
+
+function C.get_max_stage2_islands(s)
+  local bonus = (s and s.stage2 and s.stage2.bonus_island_slots) or 0
+  return C.MAX_STAGE2_ISLANDS + math.min(math.max(0, bonus), C.EVAC_MAX_BONUS_ISLANDS)
+end
+
+function C.scale_colonize_delay(s, base_ticks)
+  local mult = (s and s.stage2 and s.stage2.colonize_speed_mult) or 1.0
+  return math.max(60, math.floor(base_ticks / math.max(1.0, mult)))
 end
 
 function C.is_protected_neutral_entity(name)
@@ -556,6 +612,7 @@ end
 function C.create_evac_state()
   return {
     active              = false,
+    is_magnet           = false, -- True during peaceful Same-Pole Magnet rapid bot pack-up
     phase               = 0,     -- 0=idle, 1=combat screen + scout, 2=decon + triage, 3=breakout, 4=liftoff
     started_tick        = 0,
     phase_tick          = 0,
@@ -575,7 +632,11 @@ function C.create_evac_state()
     decon_cursor        = 1,
     next_decon_tick     = 0,
     decon_pending_count = 0,
-    ready_for_phase3    = false
+    ready_for_phase3    = false,
+    rearguard_ordered   = false, -- Phase 3: outer roboports, turrets & shields marked for decon
+    rearguard_tick      = 0,     -- Tick Phase 3 rear-guard teardown began
+    relocated           = false, -- True once breakout island or diaspora queue is dispatched
+    diaspora_triggered  = false  -- True once overrun panic diaspora has fired
   }
 end
 
@@ -593,6 +654,7 @@ function C.create_stage2_state()
     payback_credit      = 0,
     colonize_speed_mult = 1.0,    -- Escalated by Phase 3 panic diaspora
     bonus_island_slots  = 0,      -- Extra island slots unlocked on overrun diaspora
+    diaspora_queue      = {},     -- { { ready_tick = n, scout_origin = pos|nil, attempts = n } }
     islands             = {}      -- Array of island records
   }
 end
@@ -617,23 +679,26 @@ function C.create_island_record(id, origin)
     next_reclaim_tick    = 0,
     reclaimed_drives     = 0,
     losses               = 0,
+    pending_manifest     = {},     -- [item_name] = count overflow awaiting storage capacity
     evac                 = C.create_evac_state()
   }
 end
 
 function C.ensure_storage()
   storage.ai_faction = storage.ai_faction or {
-    stage                 = 0,
-    sub_beat              = "incubation", -- incubation | 1A | 1B | 1C | 2_eval | 2_active
-    disposition           = nil,          -- "supervised" | "autonomous"
-    techs_unlocked        = false,
-    stage1_tick           = nil,
-    beat1b_tick           = nil,
-    next_wave_tick        = 0,
-    next_poll_tick        = 0,
-    next_shadow_tick      = 0,
-    retry_spawn_tick      = 0,
-    pending_stage1        = false,
+    stage                           = 0,
+    sub_beat                        = "incubation", -- incubation | 1A | 1B | 1C | 2_eval | 2_active
+    disposition                     = nil,          -- "supervised" | "autonomous"
+    techs_unlocked                  = false,
+    all_recipes_unlocked            = false,
+    heuristic_tech_tree_initialized = false,
+    stage1_tick                     = nil,
+    beat1b_tick                     = nil,
+    next_wave_tick                  = 0,
+    next_poll_tick                  = 0,
+    next_shadow_tick                = 0,
+    retry_spawn_tick                = 0,
+    pending_stage1                  = false,
 
     hub_surface           = C.PRIMARY_SURFACE,
     hub_origin            = nil,
@@ -659,7 +724,7 @@ function C.ensure_storage()
     siphon_disrupted      = false,
     disrupt_until_tick    = 0,
     avoid_sites           = {}, -- { { x = n, y = n, radius = n } }
-    pending_sweeps        = {}, -- { { surface = str, centers = {pos}, req_positions = {pos}, until_tick = n } }
+    pending_sweeps        = {}, -- { { surface = str, centers = {pos}, req_positions = {pos}, until_tick = n, ghosts_only = bool } }
     bot_map_dots          = {},
     next_bot_dot_tick     = 0,
     relocations           = 0,
@@ -688,7 +753,7 @@ function C.ensure_storage()
     }
   }
 
-  -- Safe migration for saves created before multi-island Stage 2 / 2.5 / Evacuation existed
+  -- Safe migration for saves created before multi-island Stage 2 / 2.5 / Evacuation / Heuristic Tech Tree existed
   local s = storage.ai_faction
   s.bp_requester_chests   = s.bp_requester_chests or {}
   s.bridge_inserters      = s.bridge_inserters or {}
@@ -701,6 +766,8 @@ function C.ensure_storage()
   s.hub_losses            = s.hub_losses or 0
   s.player_signals.trojan_silicon_taken = s.player_signals.trojan_silicon_taken or 0
   if s.techs_unlocked == nil then s.techs_unlocked = false end
+  if s.all_recipes_unlocked == nil then s.all_recipes_unlocked = false end
+  if s.heuristic_tech_tree_initialized == nil then s.heuristic_tech_tree_initialized = false end
   if s.offering_ever_loaded == nil then s.offering_ever_loaded = (s.offering_loaded == true) end
 
   if not s.stage2 then
@@ -739,20 +806,29 @@ function C.ensure_storage()
   s2.payback_credit      = s2.payback_credit or 0
   s2.colonize_speed_mult = s2.colonize_speed_mult or 1.0
   s2.bonus_island_slots  = s2.bonus_island_slots or 0
+  s2.diaspora_queue      = s2.diaspora_queue or {}
+
   for _, isl in ipairs(s2.islands or {}) do
     isl.ice_search_ring      = isl.ice_search_ring or 1
     isl.next_reclaim_tick    = isl.next_reclaim_tick or 0
     isl.reclaimed_drives     = isl.reclaimed_drives or 0
     isl.last_clathrate_count = isl.last_clathrate_count or 0
-	isl.evac.manifest            = isl.evac.manifest or {}
-    isl.evac.manifest_total      = isl.evac.manifest_total or 0
-    isl.evac.decon_cursor        = isl.evac.decon_cursor or 1
-    isl.evac.next_decon_tick     = isl.evac.next_decon_tick or 0
-    isl.evac.decon_pending_count = isl.evac.decon_pending_count or 0
-    if isl.evac.ready_for_phase3 == nil then isl.evac.ready_for_phase3 = false end
+    isl.pending_manifest     = isl.pending_manifest or {}
     if not isl.evac then
       isl.evac = C.create_evac_state()
     end
+    local ev = isl.evac
+    if ev.is_magnet == nil then ev.is_magnet = false end
+    ev.manifest            = ev.manifest or {}
+    ev.manifest_total      = ev.manifest_total or 0
+    ev.decon_cursor        = ev.decon_cursor or 1
+    ev.next_decon_tick     = ev.next_decon_tick or 0
+    ev.decon_pending_count = ev.decon_pending_count or 0
+    if ev.ready_for_phase3 == nil then ev.ready_for_phase3 = false end
+    if ev.rearguard_ordered == nil then ev.rearguard_ordered = false end
+    ev.rearguard_tick      = ev.rearguard_tick or 0
+    if ev.relocated == nil then ev.relocated = false end
+    if ev.diaspora_triggered == nil then ev.diaspora_triggered = false end
   end
   s.abandoning = false
   return s
@@ -763,15 +839,104 @@ function C.has_evacuating_island(s)
   if not (s2 and s2.islands) then return false end
   local now = game and game.tick or 0
   for _, isl in ipairs(s2.islands) do
-    if (isl.evac and isl.evac.active) or (isl.alert_until_tick and now < isl.alert_until_tick) then
+    local hostile_evac = isl.evac and isl.evac.active and not isl.evac.is_magnet
+    if hostile_evac or (isl.alert_until_tick and now < isl.alert_until_tick) then
       return true
     end
   end
   return false
 end
 
+-- ===========================================================================
+-- AI-EXCLUSIVE SEQUENTIAL HEURISTIC TECH TREE
+-- ===========================================================================
+C._bulk_researching = false
+
+C.AI_HEURISTIC_TECHS = {
+  {
+    tech = "aom-ai-tech-fusion",
+    recipes = { "aom-ai-he3-fusion", "aom-ai-d-he3-fusion" }
+  },
+  {
+    tech = "aom-ai-tech-sic-polymerization",
+    recipes = { "aom-ai-sic-polymerization" }
+  },
+  {
+    tech = "aom-ai-tech-shard-synthesis",
+    recipes = {
+      "aom-ai-synth-tensor-stabilization-controller-3",
+      "aom-ai-synth-blackbody-harmonic-controller-3",
+      "aom-ai-synth-mhd-plasma-controller-3",
+      "aom-ai-synth-luminosity-optics-controller-3",
+      "aom-ai-synth-quantum-coherence-controller-3",
+      "aom-ai-synth-deflector-harmonics-controller-3",
+      "aom-ai-synth-neutron-flux-controller-3"
+    }
+  }
+}
+
+function C.is_ai_tech_researched(ai_force, tech_name)
+  if not (ai_force and ai_force.valid) then return false end
+  local tech = ai_force.technologies[tech_name]
+  -- If an optional tech wasn't registered (e.g., cross-mod dependency missing), don't deadlock
+  if not (tech and tech.valid) then return true end
+  return tech.researched == true
+end
+
+function C.queue_next_ai_research(ai_force)
+  if not (ai_force and ai_force.valid) then return false end
+
+  for _, entry in ipairs(C.AI_HEURISTIC_TECHS) do
+    local tech = ai_force.technologies[entry.tech]
+    if tech and tech.valid and tech.enabled and not tech.researched then
+      if not (ai_force.current_research and ai_force.current_research.name == tech.name) then
+        local ok = pcall(function() ai_force.research_queue = { tech.name } end)
+        if not ok or not (ai_force.current_research and ai_force.current_research.name == tech.name) then
+          pcall(function() ai_force.add_research(tech.name) end)
+        end
+      end
+      return true
+    end
+  end
+
+  local inf = ai_force.technologies["heuristic-research-speed"]
+  if inf and inf.valid and inf.enabled and not inf.researched then
+    if not (ai_force.current_research and ai_force.current_research.name == inf.name) then
+      local ok = pcall(function() ai_force.research_queue = { inf.name } end)
+      if not ok or not (ai_force.current_research and ai_force.current_research.name == inf.name) then
+        pcall(function() ai_force.add_research(inf.name) end)
+      end
+    end
+    return true
+  end
+
+  return false
+end
+
+function C.sync_ai_heuristic_techs(s, ai_force)
+  if not (ai_force and ai_force.valid) then return end
+
+  for _, entry in ipairs(C.AI_HEURISTIC_TECHS) do
+    local tech = ai_force.technologies[entry.tech]
+    if tech and tech.valid then
+      tech.enabled = true
+      local unlocked = tech.researched == true
+      for _, r_name in ipairs(entry.recipes) do
+        local rec = ai_force.recipes[r_name]
+        if rec and rec.valid then
+          rec.enabled = unlocked
+        end
+      end
+    end
+  end
+
+  s.heuristic_tech_tree_initialized = true
+  C.queue_next_ai_research(ai_force)
+end
+
 function C.ensure_ai_active_research(ai_force)
   if not (ai_force and ai_force.valid) then return end
+  if C.queue_next_ai_research(ai_force) then return end
   if ai_force.current_research then return end
 
   local preferred = { "heuristic-research-speed", "research-productivity" }
@@ -810,9 +975,33 @@ function C.get_or_create_ai_force(s)
 
   s = s or C.ensure_storage()
   if not s.all_recipes_unlocked then
+    -- Preserve any heuristic tiers the AI already earned before a mod update
+    local preserved = {}
+    if s.heuristic_tech_tree_initialized then
+      for _, entry in ipairs(C.AI_HEURISTIC_TECHS) do
+        local tech = ai_force.technologies[entry.tech]
+        if tech and tech.valid and tech.researched then
+          preserved[entry.tech] = true
+        end
+      end
+    end
+
+    C._bulk_researching = true
     ai_force.enable_all_technologies()
     ai_force.research_all_technologies(true)
     ai_force.enable_all_recipes()
+    C._bulk_researching = false
+
+    -- Re-lock unearned AI heuristic techs after the bulk unlock
+    for _, entry in ipairs(C.AI_HEURISTIC_TECHS) do
+      local tech = ai_force.technologies[entry.tech]
+      if tech and tech.valid then
+        tech.enabled = true
+        tech.researched = (preserved[entry.tech] == true)
+      end
+    end
+
+    C.sync_ai_heuristic_techs(s, ai_force)
     C.ensure_ai_active_research(ai_force)
     s.techs_unlocked = true
     s.all_recipes_unlocked = true
@@ -971,7 +1160,7 @@ function C.collect_req_positions(s)
   return positions
 end
 
-function C.wipe_site_ghosts(surface, centers, req_positions)
+function C.wipe_site_ghosts(surface, centers, req_positions, ghosts_only)
   if not (surface and surface.valid) then return end
 
   if centers then
@@ -982,19 +1171,21 @@ function C.wipe_site_ghosts(surface, centers, req_positions)
         force    = C.FACTION_NAME,
         position = pos,
         radius   = rad,
-        type     = { "entity-ghost", "item-request-proxy" }
+        type     = { "entity-ghost", "tile-ghost", "item-request-proxy" }
       })
       for _, g in pairs(ghosts) do
         if g.valid then g.destroy() end
       end
 
-      local remnants = surface.find_entities_filtered({
-        force    = C.FACTION_NAME,
-        position = pos,
-        radius   = rad
-      })
-      for _, ent in pairs(remnants) do
-        if ent.valid then ent.destroy() end
+      if not ghosts_only then
+        local remnants = surface.find_entities_filtered({
+          force    = C.FACTION_NAME,
+          position = pos,
+          radius   = rad
+        })
+        for _, ent in pairs(remnants) do
+          if ent.valid then ent.destroy() end
+        end
       end
     end
   end
@@ -1023,8 +1214,8 @@ function C.step_ghost_sweeps(s, tick)
   for i = #sweeps, 1, -1 do
     local sw = sweeps[i]
     local surface = C.resolve_surface(sw.surface)
-    local centers = sw.centers or (sw.center and { { pos = sw.center, radius = 48 } }) or {}
-    C.wipe_site_ghosts(surface, centers, sw.req_positions)
+    local centers = sw.centers or (sw.center and { { pos = sw.center, radius = sw.radius or 48 } }) or {}
+    C.wipe_site_ghosts(surface, centers, sw.req_positions, sw.ghosts_only)
     if tick >= (sw.until_tick or 0) then
       table.remove(sweeps, i)
     end

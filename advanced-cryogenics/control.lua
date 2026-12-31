@@ -4,7 +4,7 @@ local SiphonerLife = require("scripts.siphoner-life")
 local SiphonerPerch = require("scripts.siphoner-perch")
 local SiphonerDive = require("scripts.siphoner-dive")
 local OpenPit = require("scripts.open-pit-mining")
-
+local SiphonerVariants = require("__advanced-cryogenics__.prototypes.siphoner-variants")
 -- ==============================================================================
 -- 1. CONSTANTS & MAPPINGS
 -- ==============================================================================
@@ -930,15 +930,27 @@ script.on_event(defines.events.on_script_trigger_effect, function(event)
   end
 end)
 
-script.on_event(defines.events.on_entity_damaged, function(event)
-  if Siphoner.events and Siphoner.events[defines.events.on_entity_damaged] then
-    Siphoner.events[defines.events.on_entity_damaged](event)
+local SIPHONER_DAMAGE_FILTERS = {}
+for name in pairs(SiphonerVariants.by_name) do
+  if prototypes.entity[name] then
+    SIPHONER_DAMAGE_FILTERS[#SIPHONER_DAMAGE_FILTERS + 1] = {
+      filter = "name",
+      name = name
+    }
   end
-  if SiphonerLife.events and SiphonerLife.events[defines.events.on_entity_damaged] then
-    SiphonerLife.events[defines.events.on_entity_damaged](event)
-  end
-  update_on_tick_registration()
-end)
+end
+
+if #SIPHONER_DAMAGE_FILTERS > 0 then
+  script.on_event(defines.events.on_entity_damaged, function(event)
+    if Siphoner.events and Siphoner.events[defines.events.on_entity_damaged] then
+      Siphoner.events[defines.events.on_entity_damaged](event)
+    end
+    if SiphonerLife.events and SiphonerLife.events[defines.events.on_entity_damaged] then
+      SiphonerLife.events[defines.events.on_entity_damaged](event)
+    end
+    update_on_tick_registration()
+  end, SIPHONER_DAMAGE_FILTERS)
+end
 
 script.on_event(defines.events.on_marked_for_deconstruction, function(event)
   if SiphonerPerch.events and SiphonerPerch.events[defines.events.on_marked_for_deconstruction] then

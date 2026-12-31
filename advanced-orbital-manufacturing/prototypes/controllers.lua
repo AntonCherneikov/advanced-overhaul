@@ -405,3 +405,39 @@ for _, fam in ipairs(CONTROLLER_FAMILIES) do
 end
 
 data:extend(prototypes_list)
+
+local AI_SHARD_SYNTH_SPECS = {
+  { dataset = "metric-stability-dataset",  controller = "tensor-stabilization-controller-3" },
+  { dataset = "thermal-emissivity-dataset", controller = "blackbody-harmonic-controller-3" },
+  { dataset = "plasma-dynamics-dataset",    controller = "mhd-plasma-controller-3" },
+  { dataset = "beam-coherence-dataset",     controller = "luminosity-optics-controller-3" },
+  { dataset = "decoherence-model-dataset",  controller = "quantum-coherence-controller-3" },
+  { dataset = "field-topology-dataset",     controller = "deflector-harmonics-controller-3" },
+  { dataset = "neutron-flux-dataset",       controller = "neutron-flux-controller-3" },
+}
+
+local shard_synth_recipes = {}
+for _, spec in ipairs(AI_SHARD_SYNTH_SPECS) do
+  table.insert(shard_synth_recipes, {
+    type = "recipe",
+    name = "aom-ai-synth-" .. spec.controller,
+    categories = { "cybernetics" },
+    enabled = false,
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    energy_required = 45,
+    ingredients = {
+      { type = "item", name = spec.dataset, amount = 100 }
+    },
+    results = {
+      { type = "item", name = spec.controller,               amount = 1 },
+      { type = "item", name = "solid-state-storage-matrix",  amount_min = 60, amount_max = 70 },
+      { type = "item", name = "depleted-storage-matrix",     amount_min = 20, amount_max = 30 }
+    },
+    main_product = spec.controller,
+    allow_productivity = false,
+    auto_recycle = false
+  })
+end
+
+data:extend(shard_synth_recipes)

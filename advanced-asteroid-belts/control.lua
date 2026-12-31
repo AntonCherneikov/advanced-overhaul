@@ -80,8 +80,10 @@ local TERMINUS_SCAN_ANGLE_STEPS  = 16
 local TERMINUS_MIN_ISLAND_SPAN   = 72
 local TERMINUS_CHUNK_CHECK_RAD   = 2    -- 5x5 chunks (~160x160 tiles) requested async per candidate
 
--- Dynamic on_tick Toggle Helpers (safe to call in on_load)
+-- Dynamic Tick Toggle Helpers (safe to call in on_load)
 local on_tick_handler
+local on_dyson_swap_tick
+local on_starter_pack_tick
 
 local function has_on_tick_work()
   if not storage then return false end
@@ -93,6 +95,16 @@ end
 local function sync_on_tick()
   local has_work = has_on_tick_work()
   script.on_event(defines.events.on_tick, has_work and on_tick_handler or nil)
+end
+
+local function sync_dyson_swap_tick()
+  local active = storage and storage.swapping_dyson_silos and next(storage.swapping_dyson_silos) ~= nil
+  script.on_nth_tick(15, active and on_dyson_swap_tick or nil)
+end
+
+local function sync_starter_pack_tick()
+  local active = storage and storage.starter_pack_scan_active == true
+  script.on_nth_tick(20, active and on_starter_pack_tick or nil)
 end
 
 -- ==============================================================================
@@ -918,11 +930,16 @@ end
 -- ==============================================================================
 script.on_init(function()
   ensure_all_storage()
+  storage.starter_pack_scan_active = true
   sync_on_tick()
+  sync_dyson_swap_tick()
+  sync_starter_pack_tick()
 end)
 
 script.on_load(function()
   sync_on_tick()
+  sync_dyson_swap_tick()
+  sync_starter_pack_tick()
 end)
 
 script.on_configuration_changed(function()
@@ -937,7 +954,10 @@ script.on_configuration_changed(function()
   end
   update_all_surfaces_solar()
   update_all_power_receivers()
+  storage.starter_pack_scan_active = true
   sync_on_tick()
+  sync_dyson_swap_tick()
+  sync_starter_pack_tick()
 end)
 
 -- A. Check Regolith Mined on Scoria (Every 10 seconds)
@@ -988,71 +1008,78 @@ script.on_nth_tick(60, function(event)
   end
 end)
 
--- C. Spaceship Hub Starter Pack Launcher (Every 20 ticks)
-script.on_nth_tick(20, function(event)
+-- C. Spaceship Hub Starter Pack Launcher (Every 20 ticks, dynamically gated)
+on_starter_pack_tick = function(event)
   ensure_all_storage()
 
+  local any_waiting = false
+
   for _, force in pairs(game.forces) do
-    local waiting_by_location = {}
+    local waiting_by_location = nil
+
     for _, platform in pairs(force.platforms) do
       if platform.valid
          and platform.state == defines.space_platform_state.waiting_for_starter_pack
          and not (platform.hub and platform.hub.valid)
          and not storage.in_flight_platforms[platform.index]
          and platform.space_location then
+        any_waiting = true
+        waiting_by_location = waiting_by_location or {}
         local loc_name = platform.space_location.name
         waiting_by_location[loc_name] = waiting_by_location[loc_name] or {}
         table.insert(waiting_by_location[loc_name], platform)
       end
     end
 
-    for _, carrier in pairs(force.platforms) do
-      if is_platform_parked(carrier) and carrier.hub and carrier.hub.valid then
-        local loc_name = carrier.space_location.name
-        local waiting_list = waiting_by_location[loc_name]
+    if waiting_by_location then
+      for _, carrier in pairs(force.platforms) do
+        if is_platform_parked(carrier) and carrier.hub and carrier.hub.valid then
+          local loc_name = carrier.space_location.name
+          local waiting_list = waiting_by_location[loc_name]
 
-        if waiting_list and #waiting_list > 0 then
-          for w_idx, target_platform in ipairs(waiting_list) do
-            local pack = get_matching_starter_pack(carrier.hub, target_platform)
-            if pack then
-              table.remove(waiting_list, w_idx)
-              local inv = carrier.hub.get_inventory(defines.inventory.hub_main)
+          if waiting_list and #waiting_list > 0 then
+            for w_idx, target_platform in ipairs(waiting_list) do
+              local pack = get_matching_starter_pack(carrier.hub, target_platform)
+              if pack then
+                table.remove(waiting_list, w_idx)
+                local inv = carrier.hub.get_inventory(defines.inventory.hub_main)
 
-              local removed = inv.remove({
-                name = pack.name,
-                quality = pack.quality,
-                count = 1
-              })
-
-              if removed > 0 then
-                local pod = carrier.hub.create_cargo_pod()
-                if pod and pod.valid then
-                  local pod_inv = pod.get_inventory(defines.inventory.cargo_unit)
-                  if pod_inv and pod_inv.valid then
-                    pod_inv.insert({
-                      name = pack.name,
-                      quality = pack.quality,
-                      count = 1
-                    })
-                  end
-                  pod.cargo_pod_destination = {
-                    type = defines.cargo_destination.orbit
-                  }
-                end
-
-                storage.in_flight_platforms[target_platform.index] = true
-
-                table.insert(storage.pending_pod_deployments, {
-                  arrive_tick = event.tick + POD_FLIGHT_TICKS,
-                  target_platform = target_platform,
-                  pod = pod,
-                  location_name = loc_name,
-                  pack_name = pack.name,
-                  pack_quality = pack.quality,
-                  force = force
+                local removed = inv.remove({
+                  name = pack.name,
+                  quality = pack.quality,
+                  count = 1
                 })
-                sync_on_tick()
-                break
+
+                if removed > 0 then
+                  local pod = carrier.hub.create_cargo_pod()
+                  if pod and pod.valid then
+                    local pod_inv = pod.get_inventory(defines.inventory.cargo_unit)
+                    if pod_inv and pod_inv.valid then
+                      pod_inv.insert({
+                        name = pack.name,
+                        quality = pack.quality,
+                        count = 1
+                      })
+                    end
+                    pod.cargo_pod_destination = {
+                      type = defines.cargo_destination.orbit
+                    }
+                  end
+
+                  storage.in_flight_platforms[target_platform.index] = true
+
+                  table.insert(storage.pending_pod_deployments, {
+                    arrive_tick = event.tick + POD_FLIGHT_TICKS,
+                    target_platform = target_platform,
+                    pod = pod,
+                    location_name = loc_name,
+                    pack_name = pack.name,
+                    pack_quality = pack.quality,
+                    force = force
+                  })
+                  sync_on_tick()
+                  break
+                end
               end
             end
           end
@@ -1060,11 +1087,19 @@ script.on_nth_tick(20, function(event)
       end
     end
   end
-end)
 
--- D. Finish Swapping Dyson Silo Doors & Fire (Every 15 ticks, only when swapping)
-script.on_nth_tick(15, function()
-  if not storage.swapping_dyson_silos then return end
+  if not any_waiting then
+    storage.starter_pack_scan_active = false
+    sync_starter_pack_tick()
+  end
+end
+
+-- D. Finish Swapping Dyson Silo Doors & Fire (Every 15 ticks, dynamically gated)
+on_dyson_swap_tick = function()
+  if not storage.swapping_dyson_silos then
+    sync_dyson_swap_tick()
+    return
+  end
 
   for unit_number, data in pairs(storage.swapping_dyson_silos) do
     local silo = data.silo
@@ -1083,7 +1118,9 @@ script.on_nth_tick(15, function()
       storage.swapping_dyson_silos[unit_number] = nil
     end
   end
-end)
+
+  sync_dyson_swap_tick()
+end
 
 -- D2. Coronal Plasma Cargo Pod Delivery to Icarus Expanse Platforms (Every 60 seconds)
 script.on_nth_tick(3600, function()
@@ -1353,12 +1390,15 @@ for _, event_id in ipairs(destroy_events) do
   script.on_event(event_id, on_tracked_entity_destroyed, destroy_event_filters)
 end
 
--- H. Space Platform State Change Event (Stamps Starter Pack Blueprint & Updates Orbiting Receivers)
+-- H. Space Platform State Change Event (Arms Starter Pack Scanner, Stamps Blueprint & Updates Receivers)
 script.on_event(defines.events.on_space_platform_changed_state, function(event)
   local platform = event.platform
   if not (platform and platform.valid) then return end
 
-  if event.old_state == defines.space_platform_state.waiting_for_starter_pack then
+  if platform.state == defines.space_platform_state.waiting_for_starter_pack then
+    storage.starter_pack_scan_active = true
+    sync_starter_pack_tick()
+  elseif event.old_state == defines.space_platform_state.waiting_for_starter_pack then
     stamp_starter_pack_blueprint(platform)
   end
 
@@ -1431,6 +1471,7 @@ script.on_event(defines.events.on_rocket_launch_ordered, function(event)
       items = saved_items,
       is_dyson_payload = (payload_stack ~= nil)
     }
+    sync_dyson_swap_tick()
   end
 end)
 
@@ -1453,6 +1494,11 @@ script.on_event(defines.events.on_surface_created, function(event)
 
   local swarm = get_swarm_data()
   surface.solar_power_multiplier = 1.0 + (swarm.heliostat * SOLAR_BONUS_PER_LAUNCH)
+
+  if surface.platform then
+    storage.starter_pack_scan_active = true
+    sync_starter_pack_tick()
+  end
 
   if surface.name == "terminus" then
     apply_terminus_lighting(surface)

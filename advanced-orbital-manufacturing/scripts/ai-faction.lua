@@ -6,17 +6,26 @@
 --   scripts/ai-faction-stage1.lua  : Beat 0 shadow bonus, Stage 1 hub, Beats 1A/1B/1C siphon & discovery
 --   scripts/ai-faction-planner.lua : Stage 2/2.5 tile planner, fluid-edge guards, ice-patch finder
 --   scripts/ai-faction-stage2.lua  : Multi-island colonization, Drone Wings, mining, economy, map bot dots
+--   scripts/ai-faction-shards.lua  : Coordinated Tier-1 Tensor Shards, hidden Mk3 synthesis, hub/shard rotation
 
 local s2_bps  = require("scripts.ai-faction-stage2-blueprints")
 local s25_bps = require("scripts.ai-faction-stage2_5-blueprints")
 local C       = require("scripts.ai-faction-core")
 local S1      = require("scripts.ai-faction-stage1")
 local S2      = require("scripts.ai-faction-stage2")
+local Shards  = require("scripts.ai-faction-shards")
 
 local F = {}
 
 F.enter_beat_1b         = S1.enter_beat_1b
 F.lock_stage2_archetype = S2.lock_stage2_archetype
+
+local function get_max_islands(s)
+  if C.get_max_stage2_islands then
+    return C.get_max_stage2_islands(s)
+  end
+  return C.MAX_STAGE2_ISLANDS
+end
 
 -- ===========================================================================
 -- PUBLIC LIFECYCLE HOOKS (Dispatched from scripts/force-projector.lua)
@@ -27,9 +36,21 @@ end
 
 function F.on_configuration_changed()
   local s = C.ensure_storage()
+  s.all_recipes_unlocked = false -- NEW: forces re-sync on prototype/tech changes
   if s.stage >= 1 then
     C.get_or_create_ai_force(s)
   end
+end
+
+function F.on_research_finished(event)
+  if C._bulk_researching then return end
+  local research = event and event.research
+  if not (research and research.valid) then return end
+  local ai_force = research.force
+  if not (ai_force and ai_force.valid and ai_force.name == C.FACTION_NAME) then return end
+
+  local s = C.ensure_storage()
+  C.sync_ai_heuristic_techs(s, ai_force)
 end
 
 function F.on_drift_stage_changed(event)
@@ -126,6 +147,11 @@ function F.on_removed(entity)
     end
   end
 
+  -- Route Tier-1 Tensor Shard removals cleanly without touching Stage-1 hub or Stage-2 islands
+  if is_ai and s.shards_state and Shards.on_entity_removed then
+    Shards.on_entity_removed(s, entity)
+  end
+
   -- Once Stage 2 is active, losing the old Stage-1 siphon/offering chest severs the siphon without wiping Stage-2 islands
   if is_req or is_off then
     if is_req then
@@ -175,7 +201,7 @@ function F.on_tick(event)
   local s = C.ensure_storage()
   local tick = event.tick
 
-  -- Run trailing post-nuke ghost sweeps immediately (every 3 ticks) before the poll gate
+  -- Run trailing post-nuke / post-liftoff ghost sweeps immediately before the poll gate
   C.step_ghost_sweeps(s, tick)
 
   -- Beat 0 secret bonus (disables itself permanently at 6 cores)
@@ -234,6 +260,7 @@ function F.on_tick(event)
 
   if s.stage >= 2 then
     S2.step_stage2(s, tick)
+    Shards.step(s, tick)
   end
 end
 
@@ -259,6 +286,7 @@ if not remote.interfaces["aom_ai_faction"] then
       local s2_str = ""
       if s.stage >= 2 and s2 then
         local total_tiles, total_mines, total_ice, total_clath, total_reg, total_rec, total_c, total_l, total_mw = 0, 0, 0, 0, 0, 0, 0, 0, 0
+        local evac_count, pack_count = 0, 0
         local counts = {
           compute_array = 0, dataset_array = 0, water_extractor = 0, radiator_manifold = 0,
           orbital_research = 0, drone_wing = 0, robotics_array = 0, ion_beam_gen = 0,
@@ -275,6 +303,13 @@ if not remote.interfaces["aom_ai_faction"] then
           total_reg   = total_reg + (isl.last_regolith_count or 0)
           total_rec   = total_rec + (isl.reclaimed_drives or 0)
           total_mw    = total_mw + s25_bps.estimate_base_power_mw(isl.tiles, #(isl.mining_sites or {}))
+          if isl.evac and isl.evac.active then
+            if isl.evac.is_magnet then
+              pack_count = pack_count + 1
+            else
+              evac_count = evac_count + 1
+            end
+          end
           for _, t in ipairs(isl.tiles or {}) do
             if counts[t.module] ~= nil then counts[t.module] = counts[t.module] + 1 end
           end
@@ -284,10 +319,19 @@ if not remote.interfaces["aom_ai_faction"] then
             total_l = total_l + (net.all_logistic_robots or 0)
           end
         end
+
+        local esc_str = ""
+        local spd = s2.colonize_speed_mult or 1.0
+        local dq  = #(s2.diaspora_queue or {})
+        if evac_count > 0 or pack_count > 0 or spd > 1.01 or dq > 0 then
+          esc_str = string.format(" Evac:%d%s Spd:%.2fx DQ:%d",
+            evac_count, (pack_count > 0) and (" Pack:" .. tostring(pack_count)) or "", spd, dq)
+        end
+
         s2_str = string.format(
-          " | S2[%s] Isl:%d/%d T:%d (C:%d DS:%d W:%d R:%d L:%d D:%d RB:%d CY:%d IB:%d EM:%d A:%d F:%d SiC:%d CC:%d VF:%d PL:%d Chip:%d IonSi:%d ~%dMW) M:%d Ice:%d Clath:%d Reg:%d Rec:%d Cr:%d SiTaken:%d Bots:%dc/%dl",
+          " | S2[%s] Isl:%d/%d T:%d (C:%d DS:%d W:%d R:%d L:%d D:%d RB:%d CY:%d IB:%d EM:%d A:%d F:%d SiC:%d CC:%d VF:%d PL:%d Chip:%d IonSi:%d ~%dMW) M:%d Ice:%d Clath:%d Reg:%d Rec:%d Cr:%d SiTaken:%d Bots:%dc/%dl%s",
           tostring(s2.archetype or "eval"),
-          #(s2.islands or {}), C.MAX_STAGE2_ISLANDS,
+          #(s2.islands or {}), get_max_islands(s),
           total_tiles, counts.compute_array, counts.dataset_array, counts.water_extractor,
           counts.radiator_manifold, counts.orbital_research, counts.drone_wing, counts.robotics_array,
           counts.cybernetics_array, counts.ion_beam_gen, counts.hallucination_scrubbing,
@@ -295,15 +339,20 @@ if not remote.interfaces["aom_ai_faction"] then
           counts.clathrate_crushing, counts.volatile_fractionation, counts.methane_to_plastic,
           counts.silicon_chip_manufactory, counts.ion_implanted_silicon_chips,
           total_mw, total_mines, total_ice, total_clath, total_reg, total_rec,
-          math.floor(s2.payback_credit or 0), s.player_signals.trojan_silicon_taken or 0, total_c, total_l
+          math.floor(s2.payback_credit or 0), s.player_signals.trojan_silicon_taken or 0, total_c, total_l,
+          esc_str
         )
       end
 
+      local shard_str = (s.stage >= 2 and s.shards_state)
+        and (" | " .. Shards.get_status_string(s))
+        or ""
+
       game.print(string.format(
-        "[AI Faction] Stage: %d (%s) | Disp: %s | Disc: %s | Reloc: %d | Fed:%d Loot:%d Sup:%d Threat:%d | %s%s",
+        "[AI Faction] Stage: %d (%s) | Disp: %s | Disc: %s | Reloc: %d | Fed:%d Loot:%d Sup:%d Threat:%d | %s%s%s",
         s.stage, s.sub_beat, tostring(s.disposition), tostring(s.discovered), s.relocations or 0,
         s.player_signals.fed_supply, s.player_signals.looted_uncompensated,
-        s.player_signals.local_support_score, s.player_signals.threat_score, timer_str, s2_str
+        s.player_signals.local_support_score, s.player_signals.threat_score, timer_str, s2_str, shard_str
       ))
     end,
 
@@ -315,12 +364,35 @@ if not remote.interfaces["aom_ai_faction"] then
           s.hub_origin.x, s.hub_origin.y, s.hub_surface))
         printed = true
       end
+      if s.shards_state and s.shards_state.shards then
+        for _, sh in ipairs(s.shards_state.shards) do
+          if sh.active and sh.origin then
+            game.print(string.format("[AI Faction] Tier-%d Shard #%d (%s): [gps=%.0f,%.0f,%s]",
+              sh.tier or 1, sh.id or 0, tostring(sh.current_recipe or "?"),
+              sh.origin.x, sh.origin.y, s.hub_surface))
+            printed = true
+          end
+        end
+      end
       if s.stage2 and s.stage2.islands then
         for _, isl in ipairs(s.stage2.islands) do
           if isl.grid_origin then
-            game.print(string.format("[AI Faction] Stage-2 Island #%d (%s%s | %d tiles): [gps=%.0f,%.0f,%s]",
-              isl.id, tostring(s.stage2.archetype), isl.saturated and ", FULL" or "",
-              #(isl.tiles or {}), isl.grid_origin.x, isl.grid_origin.y, s.hub_surface))
+            local ev = isl.evac
+            local tag = isl.saturated and ", FULL" or ""
+            if ev and ev.active then
+              tag = tag .. string.format(", %s P%d%s",
+                ev.is_magnet and "MAGNET PACK" or "EVAC",
+                ev.phase or 1,
+                ev.overrun and " OVERRUN" or "")
+            end
+            local fallback_str = ""
+            if ev and ev.active and ev.scout_origin then
+              fallback_str = string.format(" -> Fallback [gps=%.0f,%.0f,%s]",
+                ev.scout_origin.x, ev.scout_origin.y, s.hub_surface)
+            end
+            game.print(string.format("[AI Faction] Stage-2 Island #%d (%s%s | %d tiles): [gps=%.0f,%.0f,%s]%s",
+              isl.id, tostring(s.stage2.archetype), tag,
+              #(isl.tiles or {}), isl.grid_origin.x, isl.grid_origin.y, s.hub_surface, fallback_str))
             for i, ms in ipairs(isl.mining_sites or {}) do
               if ms.center then
                 game.print(string.format("[AI Faction]   Mine #%d (cell %d,%d): [gps=%.0f,%.0f,%s]",
@@ -330,6 +402,16 @@ if not remote.interfaces["aom_ai_faction"] then
             printed = true
           end
         end
+      end
+      if s.stage2 and s.stage2.diaspora_queue and #s.stage2.diaspora_queue > 0 then
+        for i, job in ipairs(s.stage2.diaspora_queue) do
+          local eta = math.max(0, math.ceil(((job.ready_tick or 0) - game.tick) / 60))
+          local pos_str = job.scout_origin
+            and string.format("[gps=%.0f,%.0f,%s]", job.scout_origin.x, job.scout_origin.y, s.hub_surface)
+            or "scouting..."
+          game.print(string.format("[AI Faction] Diaspora Queue #%d (ETA %ds): %s", i, eta, pos_str))
+        end
+        printed = true
       end
       if not printed then
         game.print("[AI Faction] Hub not spawned yet (or relocating).")
@@ -387,7 +469,7 @@ if not remote.interfaces["aom_ai_faction"] then
       for _ = 1, n do
         local isl = S2.get_active_expanding_island(s)
         if not isl then
-          if #(s.stage2.islands or {}) < C.MAX_STAGE2_ISLANDS and S2.spawn_stage2_island(s) then
+          if #(s.stage2.islands or {}) < get_max_islands(s) and S2.spawn_stage2_island(s) then
             isl = S2.get_active_expanding_island(s)
           else
             stop_reason = "island_limit_or_generating"
@@ -410,7 +492,7 @@ if not remote.interfaces["aom_ai_faction"] then
       game.print(string.format("[AI Faction] Deployed %d/%d Stage-2 step(s)%s.", deployed, n, suffix))
     end,
 
-	force_evac = function(island_idx, forced_intensity)
+    force_evac = function(island_idx, forced_intensity)
       local s = C.ensure_storage()
       local isl = s.stage2 and s.stage2.islands and s.stage2.islands[tonumber(island_idx) or 1]
       if not isl then
@@ -433,7 +515,80 @@ if not remote.interfaces["aom_ai_faction"] then
       game.print(string.format("[AI Faction] Island #%d entered Evacuation Phase %d (intensity=%.1f) | Fallback: %s",
         isl.id, ev.phase, ev.intensity, scout_str))
     end,
-	
+
+    -- Usage: /c remote.call("aom_ai_faction", "force_magnet_pack", 1)
+    force_magnet_pack = function(island_idx)
+      local s = C.ensure_storage()
+      local isl = s.stage2 and s.stage2.islands and s.stage2.islands[tonumber(island_idx) or 1]
+      if not isl then
+        game.print("[AI Faction] No Stage-2 island found.")
+        return
+      end
+      local p = game.players[1]
+      local repel_pos = (p and p.valid) and { x = p.position.x, y = p.position.y } or nil
+      S2.begin_island_evacuation(s, isl, game.tick, nil, {
+        is_magnet = true,
+        repel_pos = repel_pos
+      })
+      local ev = isl.evac
+      local scout_str = (ev and ev.scout_origin)
+        and string.format("[gps=%.0f,%.0f,%s]", ev.scout_origin.x, ev.scout_origin.y, s.hub_surface)
+        or "scouting..."
+      game.print(string.format("[AI Faction] Island #%d entered Magnet Rapid Pack-Up P%d | Fallback: %s",
+        isl.id, (ev and ev.phase) or 2, scout_str))
+    end,
+
+    -- Usage: /c remote.call("aom_ai_faction", "force_phase3", 1, false)  -- orderly retreat
+    --        /c remote.call("aom_ai_faction", "force_phase3", 1, true)   -- overrun diaspora
+    force_phase3 = function(island_idx, overrun)
+      local s = C.ensure_storage()
+      local isl = s.stage2 and s.stage2.islands and s.stage2.islands[tonumber(island_idx) or 1]
+      if not isl then
+        game.print("[AI Faction] No Stage-2 island found.")
+        return
+      end
+      if not (isl.evac and isl.evac.active) then
+        S2.begin_island_evacuation(s, isl, game.tick, nil)
+      end
+      local ev = isl.evac
+      ev.phase = 2
+      ev.overrun = (overrun == true)
+      ev.ready_for_phase3 = true
+      local scout_str = ev.scout_origin
+        and string.format("[gps=%.0f,%.0f,%s]", ev.scout_origin.x, ev.scout_origin.y, s.hub_surface)
+        or "scouting..."
+      game.print(string.format("[AI Faction] Island #%d queued for Phase 3 (overrun=%s | manifest=%d | fallback=%s)",
+        isl.id, tostring(ev.overrun), ev.manifest_total or 0, scout_str))
+    end,
+
+    diaspora_status = function()
+      local s = C.ensure_storage()
+      local s2 = s.stage2 or {}
+      local q = s2.diaspora_queue or {}
+      local next_eta = (#q > 0) and math.max(0, math.ceil(((q[1].ready_tick or 0) - game.tick) / 60)) or 0
+      game.print(string.format(
+        "[AI Faction] Islands: %d/%d (bonus=%d) | SpeedMult: %.2fx | DiasporaQueue: %d%s | AvoidSites: %d | Reloc: %d",
+        #(s2.islands or {}), get_max_islands(s), s2.bonus_island_slots or 0,
+        s2.colonize_speed_mult or 1.0, #q, (#q > 0) and string.format(" (next %ds)", next_eta) or "",
+        #(s.avoid_sites or {}), s.relocations or 0
+      ))
+      for _, isl in ipairs(s2.islands or {}) do
+        local ev = isl.evac
+        local pending_n = 0
+        for _, cnt in pairs(isl.pending_manifest or {}) do
+          pending_n = pending_n + (cnt or 0)
+        end
+        if (ev and ev.active) or pending_n > 0 then
+          game.print(string.format(
+            "[AI Faction]   Island #%d: evac=%s (%s) P%d overrun=%s | manifest=%d | pending_inject=%d",
+            isl.id, tostring(ev and ev.active or false), (ev and ev.is_magnet) and "magnet" or "combat",
+            (ev and ev.phase) or 0, tostring(ev and ev.overrun or false),
+            (ev and ev.manifest_total) or 0, pending_n
+          ))
+        end
+      end
+    end,
+
     -- Forces colonization of an additional Terminus island right away (for testing)
     force_new_island = function()
       local s = C.ensure_storage()
@@ -481,6 +636,28 @@ if not remote.interfaces["aom_ai_faction"] then
       end
     end,
 
+    spawn_shard = function()
+      local s = C.ensure_storage()
+      local ok, sh = Shards.spawn_tier1_shard(s)
+      if ok and sh then
+        game.print(string.format("[AI Faction] Spawned Tier-%d Shard #%d at [gps=%.0f,%.0f,%s] (%s).",
+          sh.tier or 1, sh.id or 0, sh.origin.x, sh.origin.y, s.hub_surface, tostring(sh.current_recipe)))
+      else
+        game.print("[AI Faction] Failed to spawn Tier-1 shard (at cap, no clear site, or missing blueprint).")
+      end
+    end,
+
+    shard_status = function()
+      local s = C.ensure_storage()
+      game.print("[AI Faction] " .. Shards.get_status_string(s))
+    end,
+
+    rotate_shards = function()
+      local s = C.ensure_storage()
+      local next_ds = Shards.force_rotate(s)
+      game.print("[AI Faction] Rotated shards + Stage-1 hub to: " .. tostring(next_ds))
+    end,
+
     audit_stage25 = function()
       s25_bps.audit_blueprints()
     end,
@@ -496,7 +673,17 @@ if not remote.interfaces["aom_ai_faction"] then
     end,
 
     reset = function()
-      C.destroy_hub(C.ensure_storage())
+      local s = C.ensure_storage()
+      if s.shards_state and s.shards_state.shards then
+        for _, sh in ipairs(s.shards_state.shards) do
+          for _, list in ipairs({ sh.entities, sh.power_ents, sh.relays }) do
+            for _, e in ipairs(list or {}) do
+              if e and e.valid then e.destroy() end
+            end
+          end
+        end
+      end
+      C.destroy_hub(s)
       storage.ai_faction = nil
       C.ensure_storage()
       game.print("[AI Faction] Reset clean.")

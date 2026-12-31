@@ -210,7 +210,7 @@ if #controller_clones > 0 then
   data:extend(controller_clones)
 end
 
--- Bottom of data-final-fixes.lua: secret void-powered Orbital Research Lab clone
+-- Secret void-powered Orbital Research Lab clone
 local base_lab = data.raw["lab"]["orbital-research-laboratory"]
 if base_lab then
   local ai_lab = table.deepcopy(base_lab)
@@ -233,7 +233,7 @@ if base_lab then
 end
 
 -- ===========================================================================
--- DARK OBSIDIAN MAP COLORS FOR NON-FRIEND INDUSTRIAL FORCES (`aom_ai_faction`)
+-- 3. DARK OBSIDIAN MAP COLORS FOR NON-FRIEND INDUSTRIAL FORCES (`aom_ai_faction`)
 -- Leaves biters (`unit`, `unit-spawner`, `turret`) untouched in bright red.
 -- ===========================================================================
 local AI_MAP_DARK = { r = 0.06, g = 0.07, b = 0.09 } -- Near-black obsidian (machines)
@@ -269,24 +269,54 @@ for _, t in ipairs(DARK_TRIM_TYPES) do
   end
 end
 
--- Prevent Tier-3 rocket interception (proj.destroy) from locking out Spacebar/turret targeting
+-- ===========================================================================
+-- 4. MODEST OVERKILL HEADROOM FOR SHIELDABLE BUILDINGS (TIER-3 INTERCEPTION)
+-- Gives buildings modest headroom during rocket interception without disabling
+-- Factorio's native salvo reservation game-wide (`field-projector-dome-segment`
+-- keeps its own higher value in prototypes/entity.lua).
+-- ===========================================================================
 local SHIELDABLE_BUILDING_TYPES = {
-  "assembling-machine", "furnace", "mining-drill", "roboport",
-  "electric-pole", "logistic-container", "container", "inserter",
-  "pipe", "pipe-to-ground", "storage-tank", "pump",
-  "transport-belt", "underground-belt", "splitter", "heat-pipe",
-  "accumulator", "solar-panel", "generator", "fusion-reactor",
-  "fusion-generator", "reactor", "beacon", "lab",
-  "ammo-turret", "electric-turret", "fluid-turret", "artillery-turret",
-  "wall", "gate", "electric-energy-interface"
+  "assembling-machine",
+  "furnace",
+  "mining-drill",
+  "roboport",
+  "electric-pole",
+  "logistic-container",
+  "container",
+  "inserter",
+  "pipe",
+  "pipe-to-ground",
+  "storage-tank",
+  "pump",
+  "transport-belt",
+  "underground-belt",
+  "splitter",
+  "heat-pipe",
+  "accumulator",
+  "solar-panel",
+  "generator",
+  "fusion-reactor",
+  "fusion-generator",
+  "reactor",
+  "beacon",
+  "lab",
+  "ammo-turret",
+  "electric-turret",
+  "fluid-turret",
+  "artillery-turret",
+  "wall",
+  "gate",
+  "electric-energy-interface"
 }
+
+local SHIELDABLE_BUILDING_OVERKILL = 6
 
 for _, cat in ipairs(SHIELDABLE_BUILDING_TYPES) do
   local group = data.raw[cat]
   if type(group) == "table" then
-    for _, proto in pairs(group) do
-      if proto.max_health then
-        proto.overkill_fraction = 1e6
+    for name, proto in pairs(group) do
+      if proto.max_health and name ~= "field-projector-dome-segment" then
+        proto.overkill_fraction = math.max(proto.overkill_fraction or 0, SHIELDABLE_BUILDING_OVERKILL)
       end
     end
   end

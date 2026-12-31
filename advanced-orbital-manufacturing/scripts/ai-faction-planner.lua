@@ -225,24 +225,25 @@ function P.choose_next_island_step(surface, s, island)
     end
   end
 
-  -- 1C. Always finish any in-progress Stage 2.5 Silicon Carbide cluster before checking the tile cap
+-- 1C. Always finish any in-progress Stage 2.5 SiC Refinery Cluster
+  local ai_force = game.forces[C.FACTION_NAME]
+  local can_build_plastic = C.is_ai_tech_researched(ai_force, "aom-ai-tech-sic-polymerization")
+
   for _, t in ipairs(island.tiles or {}) do
     if t.module == "foundry_regolith_separation" then
-      for _, ps in ipairs(s25_bps.get_sic_cluster_plan(t.gx, t.gy)) do
-        if ps.key ~= "foundry_regolith_separation" then
-          local existing = island.tile_map[C.grid_key(ps.gx, ps.gy)]
-          if not existing and C.check_island_cell_status(surface, s, island, ps.gx, ps.gy, false, 7.2) == "open" then
-            return {
-              kind            = "tile",
-              module          = ps.key,
-              role            = ps.role,
-              gx              = ps.gx,
-              gy              = ps.gy,
-              dir             = ps.direction,
-              flip_horizontal = ps.flip_horizontal,
-              flip_vertical   = ps.flip_vertical,
-              free_half_size  = 7.2
-            }
+      for _, step in ipairs(s25_bps.get_sic_cluster_plan(t.gx, t.gy)) do
+        if step.module ~= "methane_to_plastic" or can_build_plastic then
+          local k = grid_key(step.gx, step.gy)
+          if not island.tile_map[k] then
+            if check_island_cell_status(surface, s, island, step.gx, step.gy, false) == "open" then
+              return {
+                kind   = "tile",
+                module = step.module,
+                gx     = step.gx,
+                gy     = step.gy,
+                dir    = step.dir or defines.direction.north
+              }
+            end
           end
         end
       end
@@ -897,22 +898,21 @@ function P.choose_next_island_step(surface, s, island)
   end
 
   -- 9C. Stage 2.5 Fusion Power Theater: build 1 Fusion Cross per ~400 MW of base draw
+  local can_build_fusion = C.is_ai_tech_researched(game.forces[C.FACTION_NAME], "aom-ai-tech-fusion")
   local target_crosses = s25_bps.get_target_cross_count(island.tiles, #(island.mining_sites or {}))
-  if counts.fusion_reactor_core < target_crosses and (frontier_tiles + 5) <= C.MAX_TILES_PER_ISLAND then
+  if can_build_fusion and counts.fusion_reactor_core < target_crosses and (frontier_tiles + 5) <= MAX_TILES_PER_ISLAND then
     local occupied_map = {}
-    for k, tile in pairs(island.tile_map or {}) do
-      occupied_map[k] = tile.module
-    end
+    for k, tile in pairs(island.tile_map or {}) do occupied_map[k] = tile.module end
 
-    local max_r = math.max(2, C.MAX_ISLAND_HALF_SPAN - 1)
+    local max_r = math.max(2, MAX_ISLAND_HALF_SPAN - 1)
     local cx, cy = s25_bps.find_cross_center(occupied_map, nil, function(gx, gy)
-      return C.check_island_cell_status(surface, s, island, gx, gy, false) == "open"
+      return check_island_cell_status(surface, s, island, gx, gy, false) == "open"
          and min_drone_wing_cheb(gx, gy) <= 3
     end, max_r)
 
     if not (cx and cy) then
       cx, cy = s25_bps.find_cross_center(occupied_map, nil, function(gx, gy)
-        return C.check_island_cell_status(surface, s, island, gx, gy, false) == "open"
+        return check_island_cell_status(surface, s, island, gx, gy, false) == "open"
            and min_drone_wing_cheb(gx, gy) <= 4
       end, max_r)
     end

@@ -50,7 +50,10 @@ local ORBITAL_CONFIG = {
   ai_regen_delay_ticks = 360,         -- 6s recharge pause under fire so poking/strafing sticks
   ai_reboot_cooldown = 600,           -- 10s collapse downtime on AI domes
   ai_intercept_outer_pad = 6,         -- Scan out to r=38 so fast atomic rockets are caught BEFORE hitting r=32 rim
-  ai_rim_band_width = 10              -- Inner floor at r=22 so players who walk inside can still fire
+  ai_rim_band_width = 10,             -- Inner floor at r=22 so players who walk inside can still fire
+  ai_idle_backoff = 20,               -- 3 Hz when idle (multiple of update_interval=4)
+  ai_combat_hold_ticks = 600,         -- Stay at 15 Hz for 10s after combat or projectile contact
+  ai_idle_wake_pad = 18               -- Early-warning halo (r=56) while sleeping so fast artillery wakes 15 Hz in time
 }
 
 local PLANETARY_CONFIG = {
@@ -419,6 +422,7 @@ local function register_orbital(entity)
     last_arc_tick = 0,
     last_impact_tick = 0,
     last_hit_tick = 0,
+    last_combat_tick = 0,
     combat_energy_cap = nil,
     last_tint_step = -1,
     last_visible = nil,
@@ -545,31 +549,37 @@ local function process_orbital(entry, tick)
 
   -- Tier 3: AI planetary domes intercept incoming hostile rockets, nukes & artillery before rim detonation
   if is_ai_planetary_dome(entry) then
-    entry.next_scan_tick = 0
     local outer_radius = ORBITAL_CONFIG.radius + ORBITAL_CONFIG.ai_intercept_outer_pad
+    local in_combat = (tick - (entry.last_combat_tick or 0)) <= ORBITAL_CONFIG.ai_combat_hold_ticks
+    local scan_radius = in_combat and outer_radius or (outer_radius + ORBITAL_CONFIG.ai_idle_wake_pad)
+
     local projectiles = surface.find_entities_filtered({
       position = center,
-      radius = outer_radius,
+      radius = scan_radius,
       type = {"projectile", "artillery-projectile"}
     })
-    if #projectiles == 0 then return end
+    if #projectiles == 0 then
+      entry.next_scan_tick = in_combat and 0 or (tick + ORBITAL_CONFIG.ai_idle_backoff)
+      return
+    end
 
-    local mods = deflector.get_modifiers(entry)
-    local buf_scale = get_ai_dome_buffer_scale(entry)
+    local mods, buf_scale, impact_tint, arc_tint
     local min_intercept_r = ORBITAL_CONFIG.radius - ORBITAL_CONFIG.ai_rim_band_width
-    local impact_tint = get_shield_tint(ratio, ORBITAL_CONFIG.impact_brightness)
-    local arc_tint = get_shield_tint(ratio, ORBITAL_CONFIG.arc_brightness)
+    local saw_hostile = false
 
-    for _, proj in pairs(projectiles) do
+    for i = 1, #projectiles do
+      local proj = projectiles[i]
       if proj.valid and proj.force ~= entry.force and proj.force.name ~= "neutral" then
+        saw_hostile = true
         local ppos = proj.position
         local dx = ppos.x - center.x
         local dy = ppos.y - center.y
         local dist = math.sqrt(dx * dx + dy * dy)
 
-        -- Inside rim band (r=22..32), always catch; in outer buffer (r=32..38), catch only if flying INWARD
+        -- Inside rim band (r=22..32), always catch; in outer buffer (r=32..38), catch only if flying INWARD.
+        -- Projectiles beyond outer_radius (idle wake halo) only snap scanning back to 15 Hz.
         local should_intercept = false
-        if dist >= min_intercept_r then
+        if dist >= min_intercept_r and dist <= outer_radius then
           if dist <= ORBITAL_CONFIG.radius then
             should_intercept = true
           elseif proj.type == "projectile" then
@@ -583,6 +593,13 @@ local function process_orbital(entry, tick)
         end
 
         if should_intercept then
+          if not mods then
+            mods = deflector.get_modifiers(entry)
+            buf_scale = get_ai_dome_buffer_scale(entry)
+            impact_tint = get_shield_tint(ratio, ORBITAL_CONFIG.impact_brightness)
+            arc_tint = get_shield_tint(ratio, ORBITAL_CONFIG.arc_brightness)
+          end
+
           if dist < 0.01 then dx, dy, dist = 0, -1, 1 end
           local nx = dx / dist
           local ny = dy / dist
@@ -647,6 +664,13 @@ local function process_orbital(entry, tick)
           end
         end
       end
+    end
+
+    if saw_hostile then
+      entry.last_combat_tick = tick
+      entry.next_scan_tick = 0
+    elseif entry.active then
+      entry.next_scan_tick = in_combat and 0 or (tick + ORBITAL_CONFIG.ai_idle_backoff)
     end
     return
   end
@@ -1076,6 +1100,7 @@ local function scan_all_projectors()
       entry.last_arc_tick = entry.last_arc_tick or 0
       entry.last_impact_tick = entry.last_impact_tick or 0
       entry.last_hit_tick = entry.last_hit_tick or 0
+      entry.last_combat_tick = entry.last_combat_tick or 0
       entry.combat_energy_cap = nil
       entry.last_tint_step = -1
       entry.dome_segments = entry.dome_segments or {}
@@ -1627,6 +1652,8 @@ local function absorb_ai_shield_damage(event)
     }
   end
 
+  best_entry.last_combat_tick = tick
+  best_entry.next_scan_tick = 0
   apply_ai_combat_regen_cap(best_entry, tick)
 
   local mods = deflector.get_modifiers(best_entry)
@@ -1695,6 +1722,9 @@ local function handle_dome_segment_damaged(event)
 
   local proj = entry.entity
   local tick = event.tick
+  entry.last_combat_tick = tick
+  entry.next_scan_tick = 0
+
   local dmg = event.final_damage_amount
   local mods = deflector.get_modifiers(entry)
   local cost = dmg * ORBITAL_CONFIG.ai_energy_per_hp * get_ai_dome_buffer_scale(entry) * mods.drain_mult
@@ -1823,6 +1853,10 @@ script.on_event(defines.events.on_player_flipped_entity, function(event)
   thermal.on_flipped(event.entity)
 end)
 
+script.on_event(defines.events.on_research_finished, function(event)
+  ai_faction.on_research_finished(event)
+end)
+
 -- Unified placement hooks (dynamically narrowed via CORE_BUILD_FILTER / WATCH_BUILD_FILTER)
 local build_events = {
   defines.events.on_built_entity,
@@ -1931,6 +1965,8 @@ local function on_entity_died(event)
       if entry.entity.energy <= ORBITAL_CONFIG.min_active_energy then
         collapse_orbital(entry, event.tick)
       else
+        entry.last_combat_tick = event.tick
+        entry.next_scan_tick = 0
         -- Seal the breached rim tile immediately while capacitor still holds power
         local replacement = entry.surface.create_entity({
           name = DOME_SEGMENT_NAME,
